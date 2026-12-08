@@ -35,6 +35,35 @@ func TestAdminServer_DefaultHandler(t *testing.T) {
 	assert.Equal(t, "admin commands are:\n  /foo: does nothing\n", rr.Body.String())
 }
 
+func TestAdminServer_HandlersUseIndependentMuxes(t *testing.T) {
+	logger := log.NewMock("error", &bytes.Buffer{})
+	first := NewHandler(&bootstrapv1.Bootstrap{
+		Server: &bootstrapv1.Server{Address: &bootstrapv1.SocketAddress{Address: "first"}},
+	}, nil, make(chan bool, 1), logger)
+	second := NewHandler(&bootstrapv1.Bootstrap{
+		Server: &bootstrapv1.Server{Address: &bootstrapv1.SocketAddress{Address: "second"}},
+	}, nil, make(chan bool, 1), logger)
+
+	for _, tc := range []struct {
+		handler http.Handler
+		want    string
+	}{
+		{first, "first"},
+		{second, "second"},
+	} {
+		response := httptest.NewRecorder()
+		tc.handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/server_info", nil))
+		assert.Equal(t, http.StatusOK, response.Code)
+		assert.Contains(t, response.Body.String(), tc.want)
+	}
+
+	for _, path := range []string{"/debug/pprof/", "/debug/pprof/goroutine?debug=1", "/debug/pprof/cmdline"} {
+		response := httptest.NewRecorder()
+		first.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+		assert.Equal(t, http.StatusOK, response.Code, path)
+	}
+}
+
 func TestAdminServer_DefaultHandler_NotFound(t *testing.T) {
 	req, err := http.NewRequest("GET", "/not-implemented", nil)
 	assert.NoError(t, err)

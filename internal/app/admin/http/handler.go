@@ -123,16 +123,23 @@ func getHandlers(bootstrap *bootstrapv1.Bootstrap,
 	return handlers
 }
 
-func RegisterHandlers(bootstrapConfig *bootstrapv1.Bootstrap,
+func NewHandler(bootstrapConfig *bootstrapv1.Bootstrap,
 	orchestrator *orchestrator.Orchestrator,
 	weboff chan bool,
-	logger log.Logger) {
+	logger log.Logger) http.Handler {
+	mux := http.NewServeMux()
 	for _, handler := range getHandlers(bootstrapConfig, orchestrator, weboff, logger) {
-		http.Handle(handler.pattern, handler.handler)
+		mux.Handle(handler.pattern, handler.handler)
 		if !strings.HasSuffix(handler.pattern, "/") && handler.redirect {
-			http.Handle(handler.pattern+"/", handler.handler)
+			mux.Handle(handler.pattern+"/", handler.handler)
 		}
 	}
+	mux.HandleFunc("/debug/pprof/", pprof.Index)
+	mux.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
+	mux.HandleFunc("/debug/pprof/profile", pprof.Profile)
+	mux.HandleFunc("/debug/pprof/symbol", pprof.Symbol)
+	mux.HandleFunc("/debug/pprof/trace", pprof.Trace)
+	return mux
 }
 
 func defaultHandler(handlers []Handler) http.HandlerFunc {
