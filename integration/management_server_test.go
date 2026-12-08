@@ -1,0 +1,81 @@
+//go:build integration || (end2end && docker)
+
+package integration
+
+import (
+	"context"
+	"net"
+	"sync"
+	"testing"
+	"time"
+
+	clusterservice "github.com/envoyproxy/go-control-plane/envoy/service/cluster/v3"
+	discoveryv3 "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
+	endpointservice "github.com/envoyproxy/go-control-plane/envoy/service/endpoint/v3"
+	listenerservice "github.com/envoyproxy/go-control-plane/envoy/service/listener/v3"
+	routeservice "github.com/envoyproxy/go-control-plane/envoy/service/route/v3"
+	gcpcachev3 "github.com/envoyproxy/go-control-plane/pkg/cache/v3"
+	gcpserverv3 "github.com/envoyproxy/go-control-plane/pkg/server/v3"
+	"github.com/envoyproxy/xds-relay/internal/pkg/log"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc"
+	"google.golang.org/protobuf/proto"
+)
+
+type managementServer struct {
+	address  string
+	cache    gcpcachev3.SnapshotCache
+	requests chan *discoveryv3.DiscoveryRequest
+	cancel   context.CancelFunc
+	server   *grpc.Server
+	done     chan error
+	stopOnce sync.Once
+}
+
+func startManagementServer(t *testing.T) *managementServer {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	m := &managementServer{
+		address:  listener.Addr().String(),
+		cache:    gcpcachev3.NewSnapshotCache(false, gcpcachev3.IDHash{}, gcpLogger{logger: log.MockLogger}),
+		requests: make(chan *discoveryv3.DiscoveryRequest, 512),
+		cancel:   cancel,
+		server:   grpc.NewServer(),
+		done:     make(chan error, 1),
+	}
+	callbacks := gcpserverv3.CallbackFuncs{
+		StreamRequestFunc: func(_ context.Context, _ int64, request *discoveryv3.DiscoveryRequest) error {
+			select {
+			case m.requests <- proto.Clone(request).(*discoveryv3.DiscoveryRequest):
+			default:
+			}
+			return nil
+		},
+	}
+	xds := gcpserverv3.NewServer(ctx, m.cache, callbacks)
+	clusterservice.RegisterClusterDiscoveryServiceServer(m.server, xds)
+	endpointservice.RegisterEndpointDiscoveryServiceServer(m.server, xds)
+	listenerservice.RegisterListenerDiscoveryServiceServer(m.server, xds)
+	routeservice.RegisterRouteDiscoveryServiceServer(m.server, xds)
+
+	go func() { m.done <- m.server.Serve(listener) }()
+	t.Cleanup(func() { m.stop(t) })
+	return m
+}
+
+func (m *managementServer) stop(t *testing.T) {
+	t.Helper()
+	m.stopOnce.Do(func() {
+		m.cancel()
+		m.server.Stop()
+		select {
+		case err := <-m.done:
+			require.NoError(t, err)
+		case <-time.After(5 * time.Second):
+			t.Error("timed out stopping the management server")
+		}
+	})
+}
