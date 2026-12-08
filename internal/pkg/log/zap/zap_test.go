@@ -2,7 +2,7 @@ package zap
 
 import (
 	"fmt"
-	"io/ioutil"
+	"io"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -41,7 +41,7 @@ var _ = Describe("Initializing new Zap logger", func() {
 		It("shouldn't fail", func() {
 			cfg := zap.NewProductionEncoderConfig()
 			encoder := zapcore.NewConsoleEncoder(cfg)
-			Expect(New(WriteTo(ioutil.Discard), Encoder(encoder))).NotTo(BeNil())
+			Expect(New(WriteTo(io.Discard), Encoder(encoder))).NotTo(BeNil())
 		})
 	})
 })

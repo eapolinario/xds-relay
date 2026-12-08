@@ -3,9 +3,9 @@ package handler
 import (
 	"context"
 	"encoding/json"
-	"io/ioutil"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 	"time"
 
@@ -359,7 +359,7 @@ func TestAdminServer_CacheDumpHandler(t *testing.T) {
 	err = json.Unmarshal(rr.Body.Bytes(), &actualResponse)
 	assert.NoError(t, err)
 
-	filecontentsLds, err := ioutil.ReadFile("testdata/entire_cachev2_lds.json")
+	filecontentsLds, err := os.ReadFile("testdata/entire_cachev2_lds.json")
 	assert.NoError(t, err)
 	var expectedLdsResponse map[string]interface{}
 	err = json.Unmarshal(filecontentsLds, &expectedLdsResponse)
@@ -1080,13 +1080,13 @@ func verifyCacheOutput(t *testing.T, rr *httptest.ResponseRecorder, isVerbose bo
 	err := json.Unmarshal(rr.Body.Bytes(), &actualResponse)
 	assert.NoError(t, err)
 
-	filecontentsCds, err := ioutil.ReadFile(cdsFile)
+	filecontentsCds, err := os.ReadFile(cdsFile)
 	assert.NoError(t, err)
 	var expectedCdsResponse map[string]interface{}
 	err = json.Unmarshal(filecontentsCds, &expectedCdsResponse)
 	assert.NoError(t, err)
 
-	filecontentsLds, err := ioutil.ReadFile(ldsFile)
+	filecontentsLds, err := os.ReadFile(ldsFile)
 	assert.NoError(t, err)
 	var expectedLdsResponse map[string]interface{}
 	err = json.Unmarshal(filecontentsLds, &expectedLdsResponse)

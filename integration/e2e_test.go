@@ -1,3 +1,4 @@
+//go:build end2end && docker
 // +build end2end,docker
 
 package integration
@@ -6,7 +7,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"io/ioutil"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -324,7 +325,7 @@ func startSnapshotCache(
 
 func startXdsRelayServer(ctx context.Context, cancel context.CancelFunc, bootstrapConfigFilePath string,
 	keyerConfigurationFilePath string) {
-	bootstrapConfigFileContent, err := ioutil.ReadFile(bootstrapConfigFilePath)
+	bootstrapConfigFileContent, err := os.ReadFile(bootstrapConfigFilePath)
 	if err != nil {
 		testLogger.Fatal(ctx, "failed to read bootstrap config file: ", err)
 	}
@@ -334,7 +335,7 @@ func startXdsRelayServer(ctx context.Context, cancel context.CancelFunc, bootstr
 		testLogger.Fatal(ctx, "failed to translate bootstrap config: ", err)
 	}
 
-	aggregationRulesFileContent, err := ioutil.ReadFile(keyerConfigurationFilePath)
+	aggregationRulesFileContent, err := os.ReadFile(keyerConfigurationFilePath)
 	if err != nil {
 		testLogger.Fatal(ctx, "failed to read aggregation rules file: ", err)
 	}
@@ -391,7 +392,7 @@ func callLocalService(port uint, nListeners int) (int, int) {
 				return
 			}
 			defer req.Body.Close()
-			body, err := ioutil.ReadAll(req.Body)
+			body, err := io.ReadAll(req.Body)
 			if err != nil {
 				ch <- err
 				return

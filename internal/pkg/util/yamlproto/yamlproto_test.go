@@ -2,7 +2,7 @@ package yamlproto
 
 import (
 	"fmt"
-	"io/ioutil"
+	"os"
 
 	aggregationv1 "github.com/envoyproxy/xds-relay/pkg/api/aggregation/v1"
 
@@ -320,7 +320,7 @@ var negativeTestsForKeyerConfigurationProto = []legacyTableEntry{
 var _ = Describe("yamlproto tests", func() {
 	describeLegacyTable("should be able to convert from yaml to proto",
 		func(ymlFixtureFilename string, expectedProto proto.Message) {
-			ymlBytes, err := ioutil.ReadFile(fmt.Sprintf("testdata/%s", ymlFixtureFilename))
+			ymlBytes, err := os.ReadFile(fmt.Sprintf("testdata/%s", ymlFixtureFilename))
 			Expect(err).To(BeNil())
 
 			// Get an empty copy of the expected proto to use as a recipient of the unmarshaling.
@@ -334,7 +334,7 @@ var _ = Describe("yamlproto tests", func() {
 
 	describeLegacyTable("should not be able to convert from yaml to proto",
 		func(ymlFixtureFilename string, protoToUnmarshal proto.Message, expectedErrorMessage string) {
-			ymlBytes, err := ioutil.ReadFile(fmt.Sprintf("testdata/%s", ymlFixtureFilename))
+			ymlBytes, err := os.ReadFile(fmt.Sprintf("testdata/%s", ymlFixtureFilename))
 			Expect(err).To(BeNil())
 
 			err = fromYAMLToProto(string(ymlBytes), protoToUnmarshal)
@@ -344,7 +344,7 @@ var _ = Describe("yamlproto tests", func() {
 
 	describeLegacyTable("should load and validate KeyerConfiguration",
 		func(ymlFixtureFilename string) {
-			ymlBytes, err := ioutil.ReadFile(fmt.Sprintf("testdata/%s", ymlFixtureFilename))
+			ymlBytes, err := os.ReadFile(fmt.Sprintf("testdata/%s", ymlFixtureFilename))
 			Expect(err).To(BeNil())
 
 			var kc KeyerConfiguration
@@ -355,7 +355,7 @@ var _ = Describe("yamlproto tests", func() {
 
 	describeLegacyTable("should load yaml but validation for KeyerConfiguration should fail",
 		func(ymlFixtureFilename string, expectedErrorMessage string) {
-			ymlBytes, err := ioutil.ReadFile(fmt.Sprintf("testdata/%s", ymlFixtureFilename))
+			ymlBytes, err := os.ReadFile(fmt.Sprintf("testdata/%s", ymlFixtureFilename))
 			Expect(err).To(BeNil())
 
 			var kc KeyerConfiguration
