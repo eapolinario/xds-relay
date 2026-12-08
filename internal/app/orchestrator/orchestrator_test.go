@@ -176,6 +176,12 @@ func TestGoldenPath(t *testing.T) {
 	gotResponse := <-respChannel.GetChannel().V3
 	assertEqualResponse(t, gotResponse, &resp, &req)
 
+	fanoutCounter := fmt.Sprintf("mock_orchestrator.watch.fanout+key=%v", aggregatedKey)
+	assert.Eventually(t, func() bool {
+		counter, ok := mockScope.Snapshot().Counters()[fanoutCounter]
+		return ok && counter.Value() == 1
+	}, time.Second, time.Millisecond, "fanout metric was not recorded")
+
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	orchestrator.shutdown(ctx)
@@ -184,8 +190,6 @@ func TestGoldenPath(t *testing.T) {
 	cancelWatch()
 
 	countersSnapshot = mockScope.Snapshot().Counters()
-	assert.EqualValues(
-		t, 1, countersSnapshot[fmt.Sprintf("mock_orchestrator.watch.fanout+key=%v", aggregatedKey)].Value())
 	assert.EqualValues(
 		t, 1, countersSnapshot[fmt.Sprintf("mock_orchestrator.watch.canceled+key=%v", aggregatedKey)].Value())
 	assert.Equal(t, 0, len(orchestrator.downstreamResponseMap.watches))

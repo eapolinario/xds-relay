@@ -41,11 +41,13 @@ uses the shell's `protoc` and installs the pinned Go generators into `bin/`.
 
 Run `make integration-tests` to build the CLI tools and test configuration,
 upstream discovery, and shutdown. For the Envoy end-to-end test, Docker must
-be available; populate the Go module cache first, then run:
+be available; populate the Go module cache and create the `bin/` mountpoint
+first, then run:
 
 ```sh
 go mod download
 make build-e2e-tests-docker-image
+make setup
 docker run --rm --network none \
   --mount type=bind,src="$PWD",dst=/xds-relay,readonly \
   --mount type=bind,src="$(go env GOMODCACHE)",dst=/go/pkg/mod,readonly \
