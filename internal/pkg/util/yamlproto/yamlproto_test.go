@@ -30,12 +30,12 @@ type legacyTableEntry struct {
 	Parameters  []interface{}
 }
 
-func describeLegacyTable(description string, body interface{}, entries ...legacyTableEntry) bool {
+func describeLegacyTable(description string, body interface{}, entries ...legacyTableEntry) {
 	args := []interface{}{body}
 	for _, entry := range entries {
 		args = append(args, Entry(entry.Description, entry.Parameters...))
 	}
-	return DescribeTable(description, args...)
+	DescribeTable(description, args...)
 }
 
 var positiveTests = []legacyTableEntry{

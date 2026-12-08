@@ -26,6 +26,11 @@ import (
 	duration "google.golang.org/protobuf/types/known/durationpb"
 )
 
+const (
+	listenerTypeURL = "type.googleapis.com/envoy.config.listener.v3.Listener"
+	clusterTypeURL  = "type.googleapis.com/envoy.config.cluster.v3.Cluster"
+)
+
 type mockSimpleUpstreamClient struct {
 	responseChan <-chan transport.Response
 }
@@ -48,9 +53,10 @@ func (m mockMultiStreamUpstreamClient) OpenStream(
 	aggregatedKey, err := m.mapper.GetKey(req)
 	assert.NoError(m.t, err)
 
-	if aggregatedKey == "lds" {
+	switch aggregatedKey {
+	case "lds":
 		return m.ldsResponseChan, func() {}
-	} else if aggregatedKey == "cds" {
+	case "cds":
 		return m.cdsResponseChan, func() {}
 	}
 
@@ -139,7 +145,7 @@ func TestGoldenPath(t *testing.T) {
 	assert.NotNil(t, orchestrator)
 
 	req := gcp.Request{
-		TypeUrl: "type.googleapis.com/envoy.config.listener.v3.Listener",
+		TypeUrl: listenerTypeURL,
 	}
 	aggregatedKey, err := mapper.GetKey(transport.NewRequestV3(&req))
 	assert.NoError(t, err)
@@ -158,7 +164,7 @@ func TestGoldenPath(t *testing.T) {
 
 	resp := discovery.DiscoveryResponse{
 		VersionInfo: "1",
-		TypeUrl:     "type.googleapis.com/envoy.config.listener.v3.Listener",
+		TypeUrl:     listenerTypeURL,
 		Resources: []*any.Any{
 			{
 				Value: []byte("lds resource"),
@@ -232,14 +238,14 @@ func TestCachedResponse(t *testing.T) {
 	// Version is different, so we expect a response.
 	req := gcp.Request{
 		VersionInfo: "0",
-		TypeUrl:     "type.googleapis.com/envoy.config.listener.v3.Listener",
+		TypeUrl:     listenerTypeURL,
 	}
 
 	aggregatedKey, err := mapper.GetKey(transport.NewRequestV3(&req))
 	assert.NoError(t, err)
 	mockResponse := discovery.DiscoveryResponse{
 		VersionInfo: "1",
-		TypeUrl:     "type.googleapis.com/envoy.config.listener.v3.Listener",
+		TypeUrl:     listenerTypeURL,
 		Resources: []*any.Any{
 			{
 				Value: []byte("lds resource"),
@@ -265,7 +271,7 @@ func TestCachedResponse(t *testing.T) {
 	// Attempt pushing a more recent response from upstream.
 	resp := discovery.DiscoveryResponse{
 		VersionInfo: "2",
-		TypeUrl:     "type.googleapis.com/envoy.config.listener.v3.Listener",
+		TypeUrl:     listenerTypeURL,
 		Resources: []*any.Any{
 			{
 				Value: []byte("some other lds resource"),
@@ -286,7 +292,7 @@ func TestCachedResponse(t *testing.T) {
 	// We expect a watch to be open but no response.
 	req2 := gcp.Request{
 		VersionInfo: "2",
-		TypeUrl:     "type.googleapis.com/envoy.config.listener.v3.Listener",
+		TypeUrl:     listenerTypeURL,
 	}
 
 	respChannel2, cancelWatch2 := orchestrator.CreateWatch(transport.NewRequestV3(&req2))
@@ -330,19 +336,19 @@ func TestMultipleWatchersAndUpstreams(t *testing.T) {
 	assert.NotNil(t, orchestrator)
 
 	req1 := gcp.Request{
-		TypeUrl: "type.googleapis.com/envoy.config.listener.v3.Listener",
+		TypeUrl: listenerTypeURL,
 		Node: &core.Node{
 			Id: "req1",
 		},
 	}
 	req2 := gcp.Request{
-		TypeUrl: "type.googleapis.com/envoy.config.listener.v3.Listener",
+		TypeUrl: listenerTypeURL,
 		Node: &core.Node{
 			Id: "req2",
 		},
 	}
 	req3 := gcp.Request{
-		TypeUrl: "type.googleapis.com/envoy.config.cluster.v3.Cluster",
+		TypeUrl: clusterTypeURL,
 		Node: &core.Node{
 			Id: "req3",
 		},
@@ -357,7 +363,7 @@ func TestMultipleWatchersAndUpstreams(t *testing.T) {
 
 	upstreamResponseLDS := discovery.DiscoveryResponse{
 		VersionInfo: "1",
-		TypeUrl:     "type.googleapis.com/envoy.config.listener.v3.Listener",
+		TypeUrl:     listenerTypeURL,
 		Resources: []*any.Any{
 			{
 				Value: []byte("lds resource"),
@@ -366,7 +372,7 @@ func TestMultipleWatchersAndUpstreams(t *testing.T) {
 	}
 	upstreamResponseCDS := discovery.DiscoveryResponse{
 		VersionInfo: "1",
-		TypeUrl:     "type.googleapis.com/envoy.config.cluster.v3.Cluster",
+		TypeUrl:     clusterTypeURL,
 		Resources: []*any.Any{
 			{
 				Value: []byte("cds resource"),
@@ -418,7 +424,7 @@ func TestUpstreamFailure(t *testing.T) {
 	assert.NotNil(t, orchestrator)
 
 	req := gcp.Request{
-		TypeUrl: "type.googleapis.com/envoy.config.listener.v3.Listener",
+		TypeUrl: listenerTypeURL,
 	}
 	aggregatedKey, err := mapper.GetKey(transport.NewRequestV3(&req))
 	assert.NoError(t, err)
@@ -464,7 +470,7 @@ func TestNACKRequest(t *testing.T) {
 	// Test scenario of client sending NACK request
 	req := gcp.Request{
 		VersionInfo: "0",
-		TypeUrl:     "type.googleapis.com/envoy.config.listener.v3.Listener",
+		TypeUrl:     listenerTypeURL,
 		ErrorDetail: &status.Status{
 			Message: "test_error",
 		},
@@ -474,7 +480,7 @@ func TestNACKRequest(t *testing.T) {
 	assert.NoError(t, err)
 	mockResponse := discovery.DiscoveryResponse{
 		VersionInfo: "1",
-		TypeUrl:     "type.googleapis.com/envoy.config.listener.v3.Listener",
+		TypeUrl:     listenerTypeURL,
 		Resources: []*any.Any{
 			{
 				Value: []byte("lds resource"),
@@ -511,8 +517,7 @@ func TestNACKRequest(t *testing.T) {
 	upstreamResponseChannel <- transport.NewResponseV3(&req, &mockResponse)
 
 	gotResponse := <-respChannel.GetChannel().V3
-	version, err := gotResponse.GetVersion()
-	assert.NoError(t, err)
+	version := gotResponse.GetResponseVersion()
 	assert.Equal(t, "2", version)
 
 	// If we pass this point, it's safe to assume the respChannel is empty,

@@ -23,7 +23,7 @@ import (
 
 var (
 	mockRequest = gcp.Request{
-		TypeUrl: "type.googleapis.com/envoy.config.listener.v3.Listener",
+		TypeUrl: listenerTypeURL,
 	}
 	mockScope = stats.NewMockScope("mockDownstream")
 )
@@ -49,7 +49,7 @@ func Test_downstreamResponseMap_delete(t *testing.T) {
 	responseMap := newDownstreamResponseMap()
 	request := transport.NewRequestV3(&mockRequest)
 	request2 := transport.NewRequestV3(&gcp.Request{
-		TypeUrl: "type.googleapis.com/envoy.config.cluster.v3.Cluster",
+		TypeUrl: clusterTypeURL,
 	})
 	responseMap.createWatch(request, mockScope)
 	responseMap.createWatch(request2, mockScope)
@@ -73,7 +73,7 @@ func Test_downstreamResponseMap_deleteAll(t *testing.T) {
 	responseMap := newDownstreamResponseMap()
 	request := transport.NewRequestV3(&mockRequest)
 	request2 := transport.NewRequestV3(&gcp.Request{
-		TypeUrl: "type.googleapis.com/envoy.config.cluster.v3.Cluster",
+		TypeUrl: clusterTypeURL,
 	})
 	request3 := transport.NewRequestV3(&gcp.Request{
 		TypeUrl: "type.googleapis.com/envoy.config.route.v3.RouteConfiguration",

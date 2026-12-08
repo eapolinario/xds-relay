@@ -19,8 +19,9 @@ import (
 )
 
 const (
-	testKeyA = "key_A"
-	testKeyB = "key_B"
+	testKeyA           = "key_A"
+	testKeyB           = "key_B"
+	testEvictionReason = "testOnEvict called"
 )
 
 type panicValues struct {
@@ -32,7 +33,7 @@ func testOnEvict(key string, value Resource) {
 	// TODO: Simulate eviction behavior, e.g. closing of streams.
 	panic(panicValues{
 		key:    key,
-		reason: "testOnEvict called",
+		reason: testEvictionReason,
 	})
 }
 
@@ -166,7 +167,7 @@ func TestMaxEntries(t *testing.T) {
 
 	assert.PanicsWithValue(t, panicValues{
 		key:    testKeyA,
-		reason: "testOnEvict called",
+		reason: testEvictionReason,
 	}, func() {
 		err = cache.AddRequest(testKeyB, transport.NewRequestV3(&testRequestB))
 		assert.NoError(t, err)
@@ -195,7 +196,7 @@ func TestTTL_Enabled(t *testing.T) {
 	time.Sleep(time.Millisecond * 10)
 	assert.PanicsWithValue(t, panicValues{
 		key:    testKeyA,
-		reason: "testOnEvict called",
+		reason: testEvictionReason,
 	}, func() {
 		resource, err = cache.Fetch(testKeyA)
 		assert.NoError(t, err)
@@ -292,7 +293,7 @@ func TestDeleteKey(t *testing.T) {
 
 	assert.PanicsWithValue(t, panicValues{
 		key:    testKeyA,
-		reason: "testOnEvict called",
+		reason: testEvictionReason,
 	}, func() {
 		err = cache.DeleteKey(testKeyA)
 		assert.NoError(t, err)

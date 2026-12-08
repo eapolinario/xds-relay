@@ -15,6 +15,8 @@ import (
 	"google.golang.org/grpc/status"
 )
 
+const testTypeURL = "type"
+
 type watchOrchestrator struct {
 	Orchestrator
 	watch  transport.Watch
@@ -34,7 +36,7 @@ func (o *watchOrchestrator) CreateWatch(transport.Request) (transport.Watch, fun
 }
 
 func TestV3WatchForwardsIndependentResponse(t *testing.T) {
-	request := &discovery.DiscoveryRequest{TypeUrl: "type"}
+	request := &discovery.DiscoveryRequest{TypeUrl: testTypeURL}
 	watch := transport.NewRequestV3(request).CreateWatch(tally.NoopScope)
 	var cancellations atomic.Int32
 	adapter := NewV3(&watchOrchestrator{watch: watch, cancel: func() {
@@ -45,7 +47,7 @@ func TestV3WatchForwardsIndependentResponse(t *testing.T) {
 	cancel, err := adapter.CreateWatch(request, nil, out)
 	require.NoError(t, err)
 
-	original := &discovery.DiscoveryResponse{TypeUrl: "type", VersionInfo: "1"}
+	original := &discovery.DiscoveryResponse{TypeUrl: testTypeURL, VersionInfo: "1"}
 	require.NoError(t, watch.Send(transport.NewResponseV3(&discovery.DiscoveryRequest{}, original)))
 	select {
 	case response := <-out:
@@ -69,8 +71,8 @@ func TestV3WatchForwardsIndependentResponse(t *testing.T) {
 }
 
 func TestV3WatchCopiesSharedResponses(t *testing.T) {
-	request := &discovery.DiscoveryRequest{TypeUrl: "type"}
-	original := &discovery.DiscoveryResponse{TypeUrl: "type", VersionInfo: "1"}
+	request := &discovery.DiscoveryRequest{TypeUrl: testTypeURL}
+	original := &discovery.DiscoveryResponse{TypeUrl: testTypeURL, VersionInfo: "1"}
 	response := transport.NewResponseV3(request, original)
 	var forwarded []*discovery.DiscoveryResponse
 	for range 2 {
@@ -96,7 +98,7 @@ func TestV3WatchCopiesSharedResponses(t *testing.T) {
 }
 
 func TestV3WatchReplacesPendingResponses(t *testing.T) {
-	request := &discovery.DiscoveryRequest{TypeUrl: "type"}
+	request := &discovery.DiscoveryRequest{TypeUrl: testTypeURL}
 	watch := &testWatch{in: make(chan cache.Response)}
 	out := make(chan cache.Response)
 	cancel, err := NewV3(&watchOrchestrator{watch: watch}).CreateWatch(request, nil, out)
@@ -117,7 +119,7 @@ func TestV3WatchReplacesPendingResponses(t *testing.T) {
 }
 
 func TestV3WatchCloseAndBlockedCancellation(t *testing.T) {
-	request := &discovery.DiscoveryRequest{TypeUrl: "type"}
+	request := &discovery.DiscoveryRequest{TypeUrl: testTypeURL}
 	t.Run("closed watch reports unavailable", func(t *testing.T) {
 		watch := transport.NewRequestV3(request).CreateWatch(tally.NoopScope)
 		watch.Close()

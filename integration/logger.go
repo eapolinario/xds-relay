@@ -1,3 +1,5 @@
+//go:build integration || (end2end && docker)
+
 package integration
 
 import (

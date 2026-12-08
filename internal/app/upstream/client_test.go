@@ -3,6 +3,11 @@ package upstream
 import (
 	"context"
 	"fmt"
+	"strconv"
+	"sync/atomic"
+	"testing"
+	"time"
+
 	corev3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	discoveryv3 "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
 	resourcev3 "github.com/envoyproxy/go-control-plane/pkg/resource/v3"
@@ -12,10 +17,6 @@ import (
 	"github.com/uber-go/tally/v4"
 	"go.uber.org/goleak"
 	"google.golang.org/genproto/googleapis/rpc/status"
-	"strconv"
-	"sync/atomic"
-	"testing"
-	"time"
 )
 
 func TestMain(m *testing.M) {

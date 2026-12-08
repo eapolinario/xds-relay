@@ -9,6 +9,11 @@ import (
 	"github.com/uber-go/tally/v4"
 )
 
+const (
+	testTag1 = "tag1"
+	testTag2 = "tag2"
+)
+
 type mockReporter struct {
 	tally.StatsReporter
 
@@ -26,18 +31,18 @@ var tests = []struct {
 }{
 	{
 		name:         "a.b.c",
-		tags:         map[string]string{"tag1": "value1"},
-		expectedTags: map[string]string{"tag1": "value1"},
+		tags:         map[string]string{testTag1: "value1"},
+		expectedTags: map[string]string{testTag1: "value1"},
 	},
 	{
 		name:         "a-b.c-d",
-		tags:         map[string]string{"tag1": "value|1", "tag2": "value.2"},
-		expectedTags: map[string]string{"tag1": "value_1", "tag2": "value.2"},
+		tags:         map[string]string{testTag1: "value|1", testTag2: "value.2"},
+		expectedTags: map[string]string{testTag1: "value_1", testTag2: "value.2"},
 	},
 	{
 		name:         "a",
-		tags:         map[string]string{"tag1": "value-1", "tag2": "value 2", "tag:3": "value:3"},
-		expectedTags: map[string]string{"tag1": "value-1", "tag2": "value_2", "tag_3": "value_3"},
+		tags:         map[string]string{testTag1: "value-1", testTag2: "value 2", "tag:3": "value:3"},
+		expectedTags: map[string]string{testTag1: "value-1", testTag2: "value_2", "tag_3": "value_3"},
 	},
 }
 

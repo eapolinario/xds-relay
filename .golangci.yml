@@ -1,35 +1,58 @@
-# Please read the golangci-lint documentation:
-#     https://github.com/golangci/golangci-lint
+version: "2"
 linters:
-  disable-all: true
+  default: none
   enable:
-    - deadcode
     - depguard
     - errcheck
     - goconst
     - gocyclo
-    - gofmt
-    - goimports
-    - golint
     - gosec
-    - gosimple
     - govet
     - ineffassign
     - lll
-    - megacheck
     - misspell
     - nakedret
     - staticcheck
-    - structcheck
-    - typecheck
     - unconvert
     - unparam
     - unused
-    - varcheck
+  settings:
+    depguard:
+      rules:
+        main:
+          list-mode: lax
+          deny:
+            - pkg: github.com/envoyproxy/go-control-plane/pkg/cache/v2
+              desc: xDS v2 is no longer supported
+            - pkg: github.com/envoyproxy/go-control-plane/pkg/resource/v2
+              desc: xDS v2 is no longer supported
+            - pkg: github.com/envoyproxy/go-control-plane/pkg/server/v2
+              desc: xDS v2 is no longer supported
+  exclusions:
+    generated: lax
+    rules:
+      # These errors are externally visible; retain their existing wording.
+      - path: internal/app/mapper/mapper\.go
+        linters: [staticcheck]
+        text: "ST1005:"
+    presets:
+      - comments
+      - common-false-positives
+      - legacy
+      - std-error-handling
+    paths:
+      - third_party$
+      - builtin$
+      - examples$
 issues:
-  # Maximum issues count per one linter. Set to 0 to disable. Default is 50.
-  max-per-linter: 0
-  # Maximum count of issues with the same text. Set to 0 to disable. Default is 3.
   max-same-issues: 0
-run:
-  deadline: 5m
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  exclusions:
+    generated: lax
+    paths:
+      - third_party$
+      - builtin$
+      - examples$

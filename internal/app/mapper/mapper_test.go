@@ -1,6 +1,7 @@
 package mapper
 
 import (
+	"errors"
 	"fmt"
 
 	core "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
@@ -31,15 +32,20 @@ type legacyTableEntry struct {
 	Parameters  []interface{}
 }
 
-func describeLegacyTable(description string, body interface{}, entries ...legacyTableEntry) bool {
+func describeLegacyTable(description string, body interface{}, entries ...legacyTableEntry) {
 	args := []interface{}{body}
 	for _, entry := range entries {
 		args = append(args, Entry(entry.Description, entry.Parameters...))
 	}
-	return DescribeTable(description, args...)
+	DescribeTable(description, args...)
 }
 
 const (
+	emptyField      = "empty-field"
+	nestedField     = "nested-field"
+	cannotMapError  = "Cannot map the input to a key"
+	emptyExactError = "RequestNodeFragment exact match resulted in an empty fragment"
+	emptyRegexError = "RequestNodeFragment regex match resulted in an empty fragment"
 	clusterTypeURL  = "type.googleapis.com/envoy.config.cluster.v3.Cluster"
 	endpointTypeURL = "type.googleapis.com/envoy.config.endpoint.v3.ClusterLoadAssignment"
 	listenerTypeURL = "type.googleapis.com/envoy.config.listener.v3.Listener"
@@ -130,7 +136,7 @@ var positiveTests = []legacyTableEntry{
 	{
 		Description: "RequestNodeMatch with empty struct value",
 		Parameters: []interface{}{
-			getRequestNodeMetadataStringMatch([]string{"empty-field"}, getRegexMatch("^$")),
+			getRequestNodeMetadataStringMatch([]string{emptyField}, getRegexMatch("^$")),
 			getResultStringFragment(),
 			clusterTypeURL,
 			stringFragment,
@@ -139,7 +145,7 @@ var positiveTests = []legacyTableEntry{
 	{
 		Description: "RequestNodeMatch with nested level node metadata exact match",
 		Parameters: []interface{}{
-			getRequestNodeMetadataStringMatch([]string{"nested-field", "f2"}, getExactMatch("v2")),
+			getRequestNodeMetadataStringMatch([]string{nestedField, "f2"}, getExactMatch("v2")),
 			getResultStringFragment(),
 			clusterTypeURL,
 			stringFragment,
@@ -148,7 +154,7 @@ var positiveTests = []legacyTableEntry{
 	{
 		Description: "RequestNodeMatch with nested level bool node metadata exact match",
 		Parameters: []interface{}{
-			getRequestNodeMetadataBoolMatch([]string{"nested-field", "nested-bool-field"}, getBoolMatch(false)),
+			getRequestNodeMetadataBoolMatch([]string{nestedField, "nested-bool-field"}, getBoolMatch(false)),
 			getResultStringFragment(),
 			clusterTypeURL,
 			stringFragment,
@@ -184,7 +190,7 @@ var positiveTests = []legacyTableEntry{
 	{
 		Description: "RequestNodeMatch with nested level node metadata regex match",
 		Parameters: []interface{}{
-			getRequestNodeMetadataStringMatch([]string{"nested-field", "f2"}, getRegexMatch(".2")),
+			getRequestNodeMetadataStringMatch([]string{nestedField, "f2"}, getRegexMatch(".2")),
 			getResultStringFragment(),
 			clusterTypeURL,
 			stringFragment,
@@ -454,7 +460,7 @@ var positiveTests = []legacyTableEntry{
 			getAnyMatch(true),
 			getResultRequestNodeMetadataFragment(
 				&aggregationv1.ResultPredicate_NodeMetadataAction{
-					Path:   buildPath([]string{"nested-field", "f2"}),
+					Path:   buildPath([]string{nestedField, "f2"}),
 					Action: getExactAction(),
 				},
 			),
@@ -539,7 +545,7 @@ var positiveTests = []legacyTableEntry{
 			getAnyMatch(true),
 			getResultRequestNodeMetadataFragment(
 				&aggregationv1.ResultPredicate_NodeMetadataAction{
-					Path:   buildPath([]string{"nested-field", "f2"}),
+					Path:   buildPath([]string{nestedField, "f2"}),
 					Action: getRegexAction("v(.)", "version-$1"),
 				},
 			),
@@ -704,7 +710,7 @@ var negativeTests = []legacyTableEntry{
 	{
 		Description: "RequestNodeMatch with node metadata two levels does not match",
 		Parameters: []interface{}{
-			getRequestNodeMetadataStringMatch([]string{"nested-field", "f2"}, getExactMatch("v2-notmatch")),
+			getRequestNodeMetadataStringMatch([]string{nestedField, "f2"}, getExactMatch("v2-notmatch")),
 			getResultStringFragment(),
 			getDiscoveryRequest(),
 		},
@@ -768,7 +774,7 @@ var negativeTests = []legacyTableEntry{
 	{
 		Description: "RequestNodeMatch with node metadata two levels regex does not match",
 		Parameters: []interface{}{
-			getRequestNodeMetadataStringMatch([]string{"nested-field", "f2"}, getRegexMatch("mismatch")),
+			getRequestNodeMetadataStringMatch([]string{nestedField, "f2"}, getRegexMatch("mismatch")),
 			getResultStringFragment(),
 			getDiscoveryRequest(),
 		},
@@ -845,11 +851,11 @@ var negativeTests = []legacyTableEntry{
 	{
 		Description: "RequestNodeMatch with exact match request node metadata mismatch - nested level",
 		Parameters: []interface{}{
-			getRequestNodeMetadataStringMatch([]string{"nested-field", "f2"}, getExactMatch("v2")),
+			getRequestNodeMetadataStringMatch([]string{nestedField, "f2"}, getExactMatch("v2")),
 			getResultStringFragment(),
 			getDiscoveryRequestWithNode(getNode(nodeid, nodecluster, noderegion, nodezone, nodesubzone, &Struct{
 				Fields: map[string]*Value{
-					"nested-field": {Kind: &structpb.Value_StructValue{
+					nestedField: {Kind: &structpb.Value_StructValue{
 						StructValue: &Struct{
 							Fields: map[string]*Value{
 								"f2": {Kind: &StringValue{StringValue: "mismatch"}},
@@ -1121,7 +1127,7 @@ var emptyFragmentErrorCases = []legacyTableEntry{
 			getRequestNodeIDExactMatch(nodeid),
 			getResultRequestNodeIDFragment(getExactAction()),
 			getDiscoveryRequestWithNode(getNode("", nodecluster, noderegion, nodezone, nodesubzone, nil)),
-			"Cannot map the input to a key",
+			cannotMapError,
 		},
 	},
 	{
@@ -1130,7 +1136,7 @@ var emptyFragmentErrorCases = []legacyTableEntry{
 			getRequestNodeClusterExactMatch(nodecluster),
 			getResultRequestNodeIDFragment(getExactAction()),
 			getDiscoveryRequestWithNode(getNode(nodeid, "", noderegion, nodezone, nodesubzone, nil)),
-			"Cannot map the input to a key",
+			cannotMapError,
 		},
 	},
 	{
@@ -1141,7 +1147,7 @@ var emptyFragmentErrorCases = []legacyTableEntry{
 				RegionAction: getExactAction(),
 			}),
 			getDiscoveryRequestWithNode(getNode(nodeid, nodecluster, "", nodezone, nodesubzone, nil)),
-			"RequestNodeFragment exact match resulted in an empty fragment",
+			emptyExactError,
 		},
 	},
 	{
@@ -1152,7 +1158,7 @@ var emptyFragmentErrorCases = []legacyTableEntry{
 				ZoneAction: getExactAction(),
 			}),
 			getDiscoveryRequestWithNode(getNode(nodeid, nodecluster, noderegion, "", nodesubzone, nil)),
-			"RequestNodeFragment exact match resulted in an empty fragment",
+			emptyExactError,
 		},
 	},
 	{
@@ -1163,7 +1169,7 @@ var emptyFragmentErrorCases = []legacyTableEntry{
 				SubzoneAction: getExactAction(),
 			}),
 			getDiscoveryRequestWithNode(getNode(nodeid, nodecluster, noderegion, nodezone, "", nil)),
-			"RequestNodeFragment exact match resulted in an empty fragment",
+			emptyExactError,
 		},
 	},
 	{
@@ -1172,7 +1178,7 @@ var emptyFragmentErrorCases = []legacyTableEntry{
 			getAnyMatch(true),
 			getResultRequestNodeIDFragment(getExactAction()),
 			getDiscoveryRequestWithNode(getNode("", nodecluster, noderegion, nodezone, nodesubzone, nil)),
-			"RequestNodeFragment exact match resulted in an empty fragment",
+			emptyExactError,
 		},
 	},
 	{
@@ -1181,7 +1187,7 @@ var emptyFragmentErrorCases = []legacyTableEntry{
 			getAnyMatch(true),
 			getResultRequestNodeClusterFragment(getExactAction()),
 			getDiscoveryRequestWithNode(getNode(nodeid, "", noderegion, nodezone, nodesubzone, nil)),
-			"RequestNodeFragment exact match resulted in an empty fragment",
+			emptyExactError,
 		},
 	},
 	{
@@ -1192,7 +1198,7 @@ var emptyFragmentErrorCases = []legacyTableEntry{
 				RegionAction: getExactAction(),
 			}),
 			getDiscoveryRequestWithNode(getNode(nodeid, nodecluster, "", nodezone, nodesubzone, nil)),
-			"RequestNodeFragment exact match resulted in an empty fragment",
+			emptyExactError,
 		},
 	},
 	{
@@ -1203,7 +1209,7 @@ var emptyFragmentErrorCases = []legacyTableEntry{
 				ZoneAction: getExactAction(),
 			}),
 			getDiscoveryRequestWithNode(getNode(nodeid, nodecluster, noderegion, "", nodesubzone, nil)),
-			"RequestNodeFragment exact match resulted in an empty fragment",
+			emptyExactError,
 		},
 	},
 	{
@@ -1214,7 +1220,7 @@ var emptyFragmentErrorCases = []legacyTableEntry{
 				SubzoneAction: getExactAction(),
 			}),
 			getDiscoveryRequestWithNode(getNode(nodeid, nodecluster, noderegion, nodezone, "", nil)),
-			"RequestNodeFragment exact match resulted in an empty fragment",
+			emptyExactError,
 		},
 	},
 	{
@@ -1223,7 +1229,7 @@ var emptyFragmentErrorCases = []legacyTableEntry{
 			getAnyMatch(true),
 			getResultRequestNodeIDFragment(getRegexAction(nodeid, "")),
 			getDiscoveryRequest(),
-			"RequestNodeFragment regex match resulted in an empty fragment",
+			emptyRegexError,
 		},
 	},
 	{
@@ -1232,7 +1238,7 @@ var emptyFragmentErrorCases = []legacyTableEntry{
 			getAnyMatch(true),
 			getResultRequestNodeClusterFragment(getRegexAction(nodecluster, "")),
 			getDiscoveryRequest(),
-			"RequestNodeFragment regex match resulted in an empty fragment",
+			emptyRegexError,
 		},
 	},
 	{
@@ -1243,7 +1249,7 @@ var emptyFragmentErrorCases = []legacyTableEntry{
 				RegionAction: getRegexAction(noderegion, ""),
 			}),
 			getDiscoveryRequest(),
-			"RequestNodeFragment regex match resulted in an empty fragment",
+			emptyRegexError,
 		},
 	},
 	{
@@ -1254,7 +1260,7 @@ var emptyFragmentErrorCases = []legacyTableEntry{
 				ZoneAction: getRegexAction(nodezone, ""),
 			}),
 			getDiscoveryRequest(),
-			"RequestNodeFragment regex match resulted in an empty fragment",
+			emptyRegexError,
 		},
 	},
 	{
@@ -1265,7 +1271,7 @@ var emptyFragmentErrorCases = []legacyTableEntry{
 				SubzoneAction: getRegexAction(nodesubzone, ""),
 			}),
 			getDiscoveryRequest(),
-			"RequestNodeFragment regex match resulted in an empty fragment",
+			emptyRegexError,
 		},
 	},
 	{
@@ -1289,10 +1295,10 @@ var emptyFragmentErrorCases = []legacyTableEntry{
 	{
 		Description: "empty node metadata field",
 		Parameters: []interface{}{
-			getRequestNodeMetadataStringMatch([]string{"empty-field"}, getExactMatch("v2")),
+			getRequestNodeMetadataStringMatch([]string{emptyField}, getExactMatch("v2")),
 			getResultStringFragment(),
 			getDiscoveryRequest(),
-			"Cannot map the input to a key",
+			cannotMapError,
 		},
 	},
 }
@@ -1341,7 +1347,7 @@ var _ = Describe("GetKey", func() {
 			key, err := mapper.GetKey(transport.NewRequestV3(request))
 			Expect(mockScope.Snapshot().Counters()["mock.mapper.error+"].Value()).To(Equal(int64(1)))
 			Expect(key).To(Equal(""))
-			Expect(err).Should(Equal(fmt.Errorf("Cannot map the input to a key")))
+			Expect(err).Should(Equal(errors.New(cannotMapError)))
 		},
 		negativeTests...)
 
@@ -1405,7 +1411,7 @@ var _ = Describe("GetKey", func() {
 			req := getDiscoveryRequest()
 			key, err := mapper.GetKey(transport.NewRequestV3(req))
 			Expect(key).To(Equal(""))
-			Expect(err).Should(Equal(fmt.Errorf("Cannot map the input to a key")))
+			Expect(err).Should(Equal(errors.New(cannotMapError)))
 		},
 		multiFragmentNegativeTests...)
 
@@ -1764,11 +1770,11 @@ func getRepeatedResultPredicate3() *ResultPredicate {
 	}
 }
 
-func getResourceNameFragment(element int, action *aggregationv1.ResultPredicate_ResultAction) *ResultPredicate {
+func getResourceNameFragment(element int32, action *aggregationv1.ResultPredicate_ResultAction) *ResultPredicate {
 	return &ResultPredicate{
 		Type: &aggregationv1.ResultPredicate_ResourceNamesFragment_{
 			ResourceNamesFragment: &aggregationv1.ResultPredicate_ResourceNamesFragment{
-				Element: int32(element),
+				Element: element,
 				Action:  action,
 			},
 		},
@@ -1876,7 +1882,7 @@ func getNodeMetatada() *structpb.Struct {
 		Fields: map[string]*Value{
 			"bool-field": {Kind: &structpb.Value_BoolValue{BoolValue: true}},
 			"f1":         {Kind: &StringValue{StringValue: "v1"}},
-			"nested-field": {Kind: &structpb.Value_StructValue{
+			nestedField: {Kind: &structpb.Value_StructValue{
 				StructValue: &Struct{
 					Fields: map[string]*Value{
 						"f2":                {Kind: &StringValue{StringValue: "v2"}},
@@ -1884,7 +1890,7 @@ func getNodeMetatada() *structpb.Struct {
 					},
 				},
 			}},
-			"empty-field": {Kind: &StringValue{StringValue: ""}},
+			emptyField: {Kind: &StringValue{StringValue: ""}},
 		},
 	}
 }

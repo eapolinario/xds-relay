@@ -5,7 +5,6 @@ import (
 
 	discoveryv3 "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
 	cachev3 "github.com/envoyproxy/go-control-plane/pkg/cache/v3"
-	gcpv3 "github.com/envoyproxy/go-control-plane/pkg/cache/v3"
 	resourcev3 "github.com/envoyproxy/go-control-plane/pkg/resource/v3"
 	. "github.com/onsi/ginkgo/v2"
 
@@ -22,16 +21,16 @@ const (
 
 var discoveryResponsev3 = &discoveryv3.DiscoveryResponse{}
 var discoveryResponse2v3 = &discoveryv3.DiscoveryResponse{TypeUrl: resourcev3.ListenerType}
-var discoveryRequestv3 = &gcpv3.Request{}
-var discoveryRequest2v3 = &gcpv3.Request{TypeUrl: resourcev3.ListenerType}
+var discoveryRequestv3 = &cachev3.Request{}
+var discoveryRequest2v3 = &cachev3.Request{TypeUrl: resourcev3.ListenerType}
 var mockScope = stats.NewMockScope("mockwatch")
 
-func describeWatchTable(description string, body interface{}, entries ...TableEntry) bool {
+func describeWatchTable(description string, body interface{}, entries ...TableEntry) {
 	args := []interface{}{body}
 	for _, entry := range entries {
 		args = append(args, entry)
 	}
-	return DescribeTable(description, args...)
+	DescribeTable(description, args...)
 }
 
 var _ = Describe("TestWatch", func() {

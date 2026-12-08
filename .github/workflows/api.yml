@@ -1,41 +1,35 @@
 name: api
 on:
   push:
-    branches:
-      - main
+    branches: [master]
     paths:
       - 'api/**'
-      - .github/workflows/api.yml
+      - 'pkg/api/**'
+      - 'scripts/generate-api-protos.sh'
+      - 'flake.nix'
+      - 'flake.lock'
+      - 'go.mod'
+      - 'go.sum'
+      - '.github/workflows/api.yml'
   pull_request:
-    branches:
-      - main
+    branches: [master]
     paths:
       - 'api/**'
-      - .github/workflows/api.yml
-env:
-  PACKAGEPATH: ${{ github.workspace }}/go/src/github.com/${{ github.repository }}
-  ACTIONS_ALLOW_UNSECURE_COMMANDS: true
+      - 'pkg/api/**'
+      - 'scripts/generate-api-protos.sh'
+      - 'flake.nix'
+      - 'flake.lock'
+      - 'go.mod'
+      - 'go.sum'
+      - '.github/workflows/api.yml'
+
 jobs:
   protobuf-generate:
-    strategy:
-      matrix:
-        go-version: [1.14.x]
-        platform: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.platform }}
-    name: protobuf compile check
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v2
-        with:
-          path: ${{ env.PACKAGEPATH }}
-      - uses: actions/setup-go@v2-beta
-        with:
-          go-version: ${{ matrix.go-version }}
-      - uses: mstksg/get-package@v1
-        with:
-          brew: coreutils
+      - uses: actions/checkout@v7.0.1
+      - uses: cachix/install-nix-action@v32.1.0
       - name: Compile protobufs
-        working-directory: ${{ env.PACKAGEPATH }}
-        run: make compile-protos
-      - name: Ensure no diff when comparing generated and committed files
-        working-directory: ${{ env.PACKAGEPATH }}
+        run: nix develop --command make compile-protos
+      - name: Verify generated files
         run: ./scripts/ensure-protos-compiled.sh

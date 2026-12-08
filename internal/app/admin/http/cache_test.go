@@ -11,7 +11,6 @@ import (
 
 	clusterv3 "github.com/envoyproxy/go-control-plane/envoy/config/cluster/v3"
 	corev3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
-	envoy_config_core_v3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	endpointv3 "github.com/envoyproxy/go-control-plane/envoy/config/endpoint/v3"
 	listenerv3 "github.com/envoyproxy/go-control-plane/envoy/config/listener/v3"
 	discoveryv3 "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
@@ -29,6 +28,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/uber-go/tally/v4"
 	any "google.golang.org/protobuf/types/known/anypb"
+)
+
+const (
+	testNode1       = "test-1"
+	testNode2       = "test-2"
+	testCluster     = "test-prod"
+	testLDSResource = "lds resource"
+	testCDSResource = "cds resource"
 )
 
 func TestAdminServer_VersionHandler(t *testing.T) {
@@ -54,9 +61,9 @@ func TestAdminServer_VersionHandler(t *testing.T) {
 
 	respChannel, cancelWatch := orchestrator.CreateWatch(transport.NewRequestV3(&gcpv3.Request{
 		TypeUrl: resourcev3.ClusterType,
-		Node: &envoy_config_core_v3.Node{
-			Id:      "test-1",
-			Cluster: "test-prod",
+		Node: &corev3.Node{
+			Id:      testNode1,
+			Cluster: testCluster,
 		},
 		ResourceNames: []string{"res"},
 	}))
@@ -135,7 +142,7 @@ func TestAdminServer_EDSDumpHandler(t *testing.T) {
 	respChannelv3, cancelWatchv3 := orchestrator.CreateWatch(transport.NewRequestV3(&gcpv3.Request{
 		TypeUrl: resourcev3.EndpointType,
 		Node: &corev3.Node{
-			Id:      "test-2",
+			Id:      testNode2,
 			Cluster: "test-prod2",
 		},
 		ResourceNames: []string{"res"},
@@ -225,16 +232,16 @@ func TestAdminServer_KeyDumpHandler(t *testing.T) {
 	respChannel, cancelWatch := orchestrator.CreateWatch(transport.NewRequestV3(&gcpv3.Request{
 		TypeUrl: resourcev3.ListenerType,
 		Node: &corev3.Node{
-			Id:      "test-1",
-			Cluster: "test-prod",
+			Id:      testNode1,
+			Cluster: testCluster,
 		},
 	}))
 
 	respChannel2, cancelWatch2 := orchestrator.CreateWatch(transport.NewRequestV3(&gcpv3.Request{
 		TypeUrl: resourcev3.ClusterType,
 		Node: &corev3.Node{
-			Id:      "test-1",
-			Cluster: "test-prod",
+			Id:      testNode1,
+			Cluster: testCluster,
 		},
 	}))
 
@@ -280,8 +287,8 @@ func TestAdminServer_CacheDumpHandler(t *testing.T) {
 	assert.NotNil(t, orchestrator)
 
 	reqNode := corev3.Node{
-		Id:      "test-1",
-		Cluster: "test-prod",
+		Id:      testNode1,
+		Cluster: testCluster,
 	}
 	gcpReq := gcpv3.Request{
 		TypeUrl: resourcev3.ListenerType,
@@ -291,7 +298,7 @@ func TestAdminServer_CacheDumpHandler(t *testing.T) {
 	assert.NotNil(t, respChannel)
 
 	listener := &listenerv3.Listener{
-		Name: "lds resource",
+		Name: testLDSResource,
 	}
 	listenerAny, err := any.New(listener)
 	assert.NoError(t, err)
@@ -394,8 +401,8 @@ func testAdminServerCacheDumpHelper(t *testing.T, isVerbose bool, urls []string)
 			assert.NotNil(t, orchestrator)
 
 			req1Node := corev3.Node{
-				Id:      "test-1",
-				Cluster: "test-prod",
+				Id:      testNode1,
+				Cluster: testCluster,
 			}
 			gcpReq1 := gcpv3.Request{
 				TypeUrl: resourcev3.ListenerType,
@@ -405,8 +412,8 @@ func testAdminServerCacheDumpHelper(t *testing.T, isVerbose bool, urls []string)
 			assert.NotNil(t, ldsRespChannel)
 
 			req2Node := corev3.Node{
-				Id:      "test-2",
-				Cluster: "test-prod",
+				Id:      testNode2,
+				Cluster: testCluster,
 			}
 			gcpReq2 := gcpv3.Request{
 				TypeUrl: resourcev3.ClusterType,
@@ -416,7 +423,7 @@ func testAdminServerCacheDumpHelper(t *testing.T, isVerbose bool, urls []string)
 			assert.NotNil(t, cdsRespChannel)
 
 			listener := &listenerv3.Listener{
-				Name: "lds resource",
+				Name: testLDSResource,
 			}
 			listenerAny, err := any.New(listener)
 			assert.NoError(t, err)
@@ -434,7 +441,7 @@ func testAdminServerCacheDumpHelper(t *testing.T, isVerbose bool, urls []string)
 			assert.Equal(t, &resp, gotDiscoveryResponse)
 
 			cluster := &clusterv3.Cluster{
-				Name: "cds resource",
+				Name: testCDSResource,
 			}
 			clusterAny, err := any.New(cluster)
 			assert.NoError(t, err)
@@ -503,8 +510,8 @@ func TestAdminServer_CacheDumpHandler_WildcardSuffix_NotFound(t *testing.T) {
 			assert.NotNil(t, orchestrator)
 
 			req1Node := corev3.Node{
-				Id:      "test-1",
-				Cluster: "test-prod",
+				Id:      testNode1,
+				Cluster: testCluster,
 			}
 			gcpReq1 := gcpv3.Request{
 				TypeUrl: resourcev3.ListenerType,
@@ -514,8 +521,8 @@ func TestAdminServer_CacheDumpHandler_WildcardSuffix_NotFound(t *testing.T) {
 			assert.NotNil(t, ldsRespChannel)
 
 			req2Node := corev3.Node{
-				Id:      "test-2",
-				Cluster: "test-prod",
+				Id:      testNode2,
+				Cluster: testCluster,
 			}
 			gcpReq2 := gcpv3.Request{
 				TypeUrl: resourcev3.ClusterType,
@@ -525,7 +532,7 @@ func TestAdminServer_CacheDumpHandler_WildcardSuffix_NotFound(t *testing.T) {
 			assert.NotNil(t, cdsRespChannel)
 
 			listener := &listenerv3.Listener{
-				Name: "lds resource",
+				Name: testLDSResource,
 			}
 			listenerAny, err := any.New(listener)
 			assert.NoError(t, err)
@@ -543,7 +550,7 @@ func TestAdminServer_CacheDumpHandler_WildcardSuffix_NotFound(t *testing.T) {
 			assert.Equal(t, &resp, gotDiscoveryResponse)
 
 			cluster := &clusterv3.Cluster{
-				Name: "cds resource",
+				Name: testCDSResource,
 			}
 			clusterAny, err := any.New(cluster)
 			assert.NoError(t, err)
@@ -602,9 +609,9 @@ func testAdminServerCacheDumpHandlerV3(t *testing.T, isVerbose bool, urls []stri
 			orchestrator := orchestrator.NewMock(t, mapper, client, mockScope)
 			assert.NotNil(t, orchestrator)
 
-			req1Node := envoy_config_core_v3.Node{
-				Id:      "test-1",
-				Cluster: "test-prod",
+			req1Node := corev3.Node{
+				Id:      testNode1,
+				Cluster: testCluster,
 			}
 			gcpReq1 := gcpv3.Request{
 				TypeUrl: resourcev3.ListenerType,
@@ -613,9 +620,9 @@ func testAdminServerCacheDumpHandlerV3(t *testing.T, isVerbose bool, urls []stri
 			ldsRespChannel, cancelLDSWatch := orchestrator.CreateWatch(transport.NewRequestV3(&gcpReq1))
 			assert.NotNil(t, ldsRespChannel)
 
-			req2Node := envoy_config_core_v3.Node{
-				Id:      "test-2",
-				Cluster: "test-prod",
+			req2Node := corev3.Node{
+				Id:      testNode2,
+				Cluster: testCluster,
 			}
 			gcpReq2 := gcpv3.Request{
 				TypeUrl: resourcev3.ClusterType,
@@ -625,7 +632,7 @@ func testAdminServerCacheDumpHandlerV3(t *testing.T, isVerbose bool, urls []stri
 			assert.NotNil(t, cdsRespChannel)
 
 			listener := &listenerv3.Listener{
-				Name: "lds resource",
+				Name: testLDSResource,
 			}
 			listenerAny, err := any.New(listener)
 			assert.NoError(t, err)
@@ -643,7 +650,7 @@ func testAdminServerCacheDumpHandlerV3(t *testing.T, isVerbose bool, urls []stri
 			assert.Equal(t, &resp, gotDiscoveryResponse)
 
 			cluster := &clusterv3.Cluster{
-				Name: "cds resource",
+				Name: testCDSResource,
 			}
 			clusterAny, err := any.New(cluster)
 			assert.NoError(t, err)
@@ -716,8 +723,8 @@ func TestAdminServer_ClearCacheHandler(t *testing.T) {
 	assert.NotNil(t, orchestrator)
 
 	reqNode := corev3.Node{
-		Id:      "test-1",
-		Cluster: "test-prod",
+		Id:      testNode1,
+		Cluster: testCluster,
 	}
 	gcpReq := gcpv3.Request{
 		TypeUrl: resourcev3.ListenerType,
@@ -727,7 +734,7 @@ func TestAdminServer_ClearCacheHandler(t *testing.T) {
 	assert.NotNil(t, ldsRespChannel)
 
 	listener := &listenerv3.Listener{
-		Name: "lds resource",
+		Name: testLDSResource,
 	}
 	listenerAny, err := any.New(listener)
 	assert.NoError(t, err)
@@ -827,8 +834,8 @@ func testAdminServerClearCacheHelper(t *testing.T, urls []string, expectedCacheC
 			assert.NotNil(t, orchestrator)
 
 			req1Node := corev3.Node{
-				Id:      "test-1",
-				Cluster: "test-prod",
+				Id:      testNode1,
+				Cluster: testCluster,
 			}
 			gcpReq1 := gcpv3.Request{
 				TypeUrl: resourcev3.ListenerType,
@@ -838,8 +845,8 @@ func testAdminServerClearCacheHelper(t *testing.T, urls []string, expectedCacheC
 			assert.NotNil(t, ldsRespChannel)
 
 			req2Node := corev3.Node{
-				Id:      "test-2",
-				Cluster: "test-prod",
+				Id:      testNode2,
+				Cluster: testCluster,
 			}
 			gcpReq2 := gcpv3.Request{
 				TypeUrl: resourcev3.ClusterType,
@@ -849,7 +856,7 @@ func testAdminServerClearCacheHelper(t *testing.T, urls []string, expectedCacheC
 			assert.NotNil(t, cdsRespChannel)
 
 			listener := &listenerv3.Listener{
-				Name: "lds resource",
+				Name: testLDSResource,
 			}
 			listenerAny, err := any.New(listener)
 			assert.NoError(t, err)
@@ -867,7 +874,7 @@ func testAdminServerClearCacheHelper(t *testing.T, urls []string, expectedCacheC
 			assert.Equal(t, &resp, gotDiscoveryResponse)
 
 			cluster := &clusterv3.Cluster{
-				Name: "cds resource",
+				Name: testCDSResource,
 			}
 			clusterAny, err := any.New(cluster)
 			assert.NoError(t, err)
@@ -947,9 +954,9 @@ func testAdminServerClearCacheHelperV3(t *testing.T, urls []string) {
 			orchestrator := orchestrator.NewMock(t, mapper, client, mockScope)
 			assert.NotNil(t, orchestrator)
 
-			req1Node := envoy_config_core_v3.Node{
-				Id:      "test-1",
-				Cluster: "test-prod",
+			req1Node := corev3.Node{
+				Id:      testNode1,
+				Cluster: testCluster,
 			}
 			gcpReq1 := gcpv3.Request{
 				TypeUrl: resourcev3.ListenerType,
@@ -958,9 +965,9 @@ func testAdminServerClearCacheHelperV3(t *testing.T, urls []string) {
 			ldsRespChannel, cancelLDSWatch := orchestrator.CreateWatch(transport.NewRequestV3(&gcpReq1))
 			assert.NotNil(t, ldsRespChannel)
 
-			req2Node := envoy_config_core_v3.Node{
-				Id:      "test-2",
-				Cluster: "test-prod",
+			req2Node := corev3.Node{
+				Id:      testNode2,
+				Cluster: testCluster,
 			}
 			gcpReq2 := gcpv3.Request{
 				TypeUrl: resourcev3.ClusterType,
@@ -970,7 +977,7 @@ func testAdminServerClearCacheHelperV3(t *testing.T, urls []string) {
 			assert.NotNil(t, cdsRespChannel)
 
 			listener := &listenerv3.Listener{
-				Name: "lds resource",
+				Name: testLDSResource,
 			}
 			listenerAny, err := any.New(listener)
 			assert.NoError(t, err)
@@ -988,7 +995,7 @@ func testAdminServerClearCacheHelperV3(t *testing.T, urls []string) {
 			assert.Equal(t, &resp, gotDiscoveryResponse)
 
 			cluster := &clusterv3.Cluster{
-				Name: "cds resource",
+				Name: testCDSResource,
 			}
 			clusterAny, err := any.New(cluster)
 			assert.NoError(t, err)
