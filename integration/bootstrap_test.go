@@ -1,3 +1,4 @@
+//go:build integration
 // +build integration
 
 package integration
@@ -8,8 +9,8 @@ import (
 	"path"
 	"testing"
 
-	. "github.com/onsi/ginkgo"
-	. "github.com/onsi/ginkgo/extensions/table"
+	. "github.com/onsi/ginkgo/v2"
+
 	. "github.com/onsi/gomega"
 )
 
@@ -17,12 +18,25 @@ const (
 	bootstrapBinaryName = "xds-relay"
 )
 
+type legacyTableEntry struct {
+	Description string
+	Parameters  []interface{}
+}
+
+func describeLegacyTable(description string, body interface{}, entries ...legacyTableEntry) bool {
+	args := []interface{}{body}
+	for _, entry := range entries {
+		args = append(args, Entry(entry.Description, entry.Parameters...))
+	}
+	return DescribeTable(description, args...)
+}
+
 func TestBootstrap(t *testing.T) {
 	RegisterFailHandler(Fail)
 	RunSpecs(t, "bootstrap integration tests suite")
 }
 
-var bootstrapTestCases = []TableEntry{
+var bootstrapTestCases = []legacyTableEntry{
 	{
 		Description: "positive test: validate mode",
 		Parameters: []interface{}{
@@ -157,7 +171,7 @@ var bootstrapTestCases = []TableEntry{
 }
 
 var _ = Describe("Integration tests for bootstrapping xds-relay", func() {
-	DescribeTable("table driven integration tests for bootstrapping xds-relay",
+	describeLegacyTable("table driven integration tests for bootstrapping xds-relay",
 		func(bootstrapConfigFile string, aggregationRulesFile string, logLevel string, mode string, wantErr bool, errorMessage string) {
 			dir, err := os.Getwd()
 			Expect(err).To(BeNil())

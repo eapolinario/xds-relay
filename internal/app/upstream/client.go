@@ -20,7 +20,7 @@ import (
 	resourcev3 "github.com/envoyproxy/go-control-plane/pkg/resource/v3"
 	"github.com/envoyproxy/xds-relay/internal/pkg/log"
 	"github.com/envoyproxy/xds-relay/internal/pkg/util"
-	"github.com/uber-go/tally"
+	"github.com/uber-go/tally/v4"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/keepalive"
 )
@@ -254,7 +254,7 @@ func (m *client) handleStreamsWithRetry(
 				stream = transport.NewStreamV3(s, request, m.logger)
 				scope = m.scope.SubScope(metrics.ScopeUpstreamEDS)
 			default:
-				handleError(ctx, m.logger, aggregatedKey, "Unsupported Type Url", func() {}, fmt.Errorf(request.GetTypeURL()))
+				handleError(ctx, m.logger, aggregatedKey, "Unsupported Type Url", func() {}, fmt.Errorf("%s", request.GetTypeURL()))
 				cancel()
 				close(respCh)
 				return

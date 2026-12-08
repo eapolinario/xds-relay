@@ -3,7 +3,7 @@ package transport
 import (
 	discoveryv3 "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
 	structpb "github.com/golang/protobuf/ptypes/struct"
-	"github.com/uber-go/tally"
+	"github.com/uber-go/tally/v4"
 	status "google.golang.org/genproto/googleapis/rpc/status"
 )
 

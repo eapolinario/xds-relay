@@ -8,8 +8,8 @@ import (
 	"github.com/envoyproxy/xds-relay/internal/app/transport"
 	"github.com/envoyproxy/xds-relay/internal/pkg/stats"
 	aggregationv1 "github.com/envoyproxy/xds-relay/pkg/api/aggregation/v1"
-	. "github.com/onsi/ginkgo"
-	. "github.com/onsi/ginkgo/extensions/table"
+	. "github.com/onsi/ginkgo/v2"
+
 	. "github.com/onsi/gomega"
 	"google.golang.org/protobuf/types/known/structpb"
 )
@@ -26,6 +26,19 @@ type Struct = structpb.Struct
 type Value = structpb.Value
 type StringValue = structpb.Value_StringValue
 
+type legacyTableEntry struct {
+	Description string
+	Parameters  []interface{}
+}
+
+func describeLegacyTable(description string, body interface{}, entries ...legacyTableEntry) bool {
+	args := []interface{}{body}
+	for _, entry := range entries {
+		args = append(args, Entry(entry.Description, entry.Parameters...))
+	}
+	return DescribeTable(description, args...)
+}
+
 const (
 	clusterTypeURL  = "type.googleapis.com/envoy.api.v2.Cluster"
 	endpointTypeURL = "type.googleapis.com/envoy.api.v2.ClusterLoadAssignment"
@@ -41,7 +54,7 @@ const (
 	notMatchRegex   = "notmatchregex"
 )
 
-var positiveTests = []TableEntry{
+var positiveTests = []legacyTableEntry{
 	{
 		Description: "AnyMatch returns StringFragment",
 		Parameters: []interface{}{
@@ -590,7 +603,7 @@ var positiveTests = []TableEntry{
 	},
 }
 
-var multiFragmentPositiveTests = []TableEntry{
+var multiFragmentPositiveTests = []legacyTableEntry{
 	{
 		Description: "both fragments match",
 		Parameters: []interface{}{
@@ -623,7 +636,7 @@ var multiFragmentPositiveTests = []TableEntry{
 	},
 }
 
-var negativeTests = []TableEntry{
+var negativeTests = []legacyTableEntry{
 	{
 		Description: "AnyMatch returns empty String",
 		Parameters: []interface{}{
@@ -1024,7 +1037,7 @@ var negativeTests = []TableEntry{
 	},
 }
 
-var multiFragmentNegativeTests = []TableEntry{
+var multiFragmentNegativeTests = []legacyTableEntry{
 	{
 		Description: "no fragments match",
 		Parameters: []interface{}{
@@ -1036,7 +1049,7 @@ var multiFragmentNegativeTests = []TableEntry{
 	},
 }
 
-var regexpErrorCases = []TableEntry{
+var regexpErrorCases = []legacyTableEntry{
 	{
 		Description: "Regex compilation failure in Nodefragment should return error",
 		Parameters: []interface{}{
@@ -1053,7 +1066,7 @@ var regexpErrorCases = []TableEntry{
 	},
 }
 
-var regexpErrorCasesMultipleFragments = []TableEntry{
+var regexpErrorCasesMultipleFragments = []legacyTableEntry{
 	{
 		Description: "Regex parse failure in first request predicate",
 		Parameters: []interface{}{
@@ -1101,7 +1114,7 @@ var regexpErrorCasesMultipleFragments = []TableEntry{
 	},
 }
 
-var emptyFragmentErrorCases = []TableEntry{
+var emptyFragmentErrorCases = []legacyTableEntry{
 	{
 		Description: "empty node id in request predicate",
 		Parameters: []interface{}{
@@ -1285,7 +1298,7 @@ var emptyFragmentErrorCases = []TableEntry{
 }
 
 var _ = Describe("GetKey", func() {
-	DescribeTable("should be able to return fragment for",
+	describeLegacyTable("should be able to return fragment for",
 		func(match *MatchPredicate, result *ResultPredicate, typeurl string, assert string) {
 			protoConfig := KeyerConfiguration{
 				Fragments: []*Fragment{
@@ -1309,7 +1322,7 @@ var _ = Describe("GetKey", func() {
 			Expect(err).Should(BeNil())
 		}, positiveTests...)
 
-	DescribeTable("should be able to return error",
+	describeLegacyTable("should be able to return error",
 		func(match *MatchPredicate, result *ResultPredicate, request *v2.DiscoveryRequest) {
 			protoConfig := KeyerConfiguration{
 				Fragments: []*Fragment{
@@ -1332,7 +1345,7 @@ var _ = Describe("GetKey", func() {
 		},
 		negativeTests...)
 
-	DescribeTable("should be able to join multiple fragments",
+	describeLegacyTable("should be able to join multiple fragments",
 		func(match1 *MatchPredicate,
 			match2 *MatchPredicate,
 			result1 *ResultPredicate,
@@ -1366,7 +1379,7 @@ var _ = Describe("GetKey", func() {
 		},
 		multiFragmentPositiveTests...)
 
-	DescribeTable("should be able to return error for non matching multiple fragments",
+	describeLegacyTable("should be able to return error for non matching multiple fragments",
 		func(match1 *MatchPredicate, match2 *MatchPredicate, result1 *ResultPredicate, result2 *ResultPredicate) {
 			protoConfig := KeyerConfiguration{
 				Fragments: []*Fragment{
@@ -1396,7 +1409,7 @@ var _ = Describe("GetKey", func() {
 		},
 		multiFragmentNegativeTests...)
 
-	DescribeTable("should be able to return error for regex evaluation failures",
+	describeLegacyTable("should be able to return error for regex evaluation failures",
 		func(match *MatchPredicate, result *ResultPredicate) {
 			protoConfig := KeyerConfiguration{
 				Fragments: []*Fragment{
@@ -1418,7 +1431,7 @@ var _ = Describe("GetKey", func() {
 		},
 		regexpErrorCases...)
 
-	DescribeTable("should return error for multiple fragments regex failure",
+	describeLegacyTable("should return error for multiple fragments regex failure",
 		func(match1 *MatchPredicate, match2 *MatchPredicate, result1 *ResultPredicate, result2 *ResultPredicate) {
 			protoConfig := KeyerConfiguration{
 				Fragments: []*Fragment{
@@ -1448,7 +1461,7 @@ var _ = Describe("GetKey", func() {
 		},
 		regexpErrorCasesMultipleFragments...)
 
-	DescribeTable("should return error for empty fragments",
+	describeLegacyTable("should return error for empty fragments",
 		func(match *MatchPredicate, result *ResultPredicate, request *v2.DiscoveryRequest, assert string) {
 			protoConfig := KeyerConfiguration{
 				Fragments: []*Fragment{
@@ -1465,7 +1478,7 @@ var _ = Describe("GetKey", func() {
 			mapper := New(&protoConfig, stats.NewMockScope(""))
 			key, err := mapper.GetKey(transport.NewRequestV2(request))
 			Expect(key).To(Equal(""))
-			Expect(err).Should(Equal(fmt.Errorf(assert)))
+			Expect(err).Should(Equal(fmt.Errorf("%s", assert)))
 		},
 		emptyFragmentErrorCases...)
 

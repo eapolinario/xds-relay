@@ -5,7 +5,7 @@ import (
 	"sync"
 
 	gcpv2 "github.com/envoyproxy/go-control-plane/pkg/cache/v2"
-	"github.com/uber-go/tally"
+	"github.com/uber-go/tally/v4"
 
 	"github.com/envoyproxy/xds-relay/internal/app/metrics"
 )

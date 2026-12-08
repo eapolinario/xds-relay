@@ -37,8 +37,7 @@ func TestInterfaceToString(t *testing.T) {
 }
 
 func TestInterfaceToString_UnknownTypeError(t *testing.T) {
-	testRequestMap := make(map[*v2.DiscoveryRequest]bool)
-	requestMapString, err := InterfaceToString(testRequestMap)
-	assert.EqualError(t, err, "json: unsupported type: map[*envoy_api_v2.DiscoveryRequest]bool")
+	requestMapString, err := InterfaceToString(make(chan int))
+	assert.EqualError(t, err, "json: unsupported type: chan int")
 	assert.Equal(t, "", requestMapString)
 }

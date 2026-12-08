@@ -14,7 +14,7 @@ import (
 
 	bootstrapv1 "github.com/envoyproxy/xds-relay/pkg/api/bootstrap/v1"
 	"github.com/golang/protobuf/ptypes"
-	"github.com/uber-go/tally"
+	"github.com/uber-go/tally/v4"
 
 	"github.com/envoyproxy/xds-relay/internal/app/cache"
 	"github.com/envoyproxy/xds-relay/internal/app/mapper"
@@ -30,15 +30,15 @@ const (
 
 // Orchestrator has the following responsibilities:
 //
-// 1. Aggregates similar requests abiding by the aggregated keyer
-//    configurations.
-// 2. Maintains long lived streams with the upstream origin server for each
-//    representative discovery request.
-// 3. Maintains long lived streams with each downstream xDS client using
-//    go-control-plane's CreateWatch function.
-// 4. When new responses are available upstream, orchestrator relays and fans
-//    out the response back on the streams associated with the xDS clients.
-// 5. Updates the xds-relay cache with the latest state of the world.
+//  1. Aggregates similar requests abiding by the aggregated keyer
+//     configurations.
+//  2. Maintains long lived streams with the upstream origin server for each
+//     representative discovery request.
+//  3. Maintains long lived streams with each downstream xDS client using
+//     go-control-plane's CreateWatch function.
+//  4. When new responses are available upstream, orchestrator relays and fans
+//     out the response back on the streams associated with the xDS clients.
+//  5. Updates the xds-relay cache with the latest state of the world.
 //
 // Orchestrator will be using go-control-plane's gRPC server implementation to
 // maintain the fanout to downstream clients. go-control-plane keeps an open
@@ -265,17 +265,18 @@ func (o *orchestrator) ClearCacheEntries(keys []string) []error {
 //
 // This goroutine continually listens for upstream responses from the passed
 // `responseChannel`. For each response, we will:
-// - cache this latest response, replacing the previous stale response.
-// - retrieve the downstream watchers from the cache for this `aggregated key`.
-// - trigger the fanout process to downstream watchers by pushing to the
-//   individual downstream response channels in separate go routines.
+//   - cache this latest response, replacing the previous stale response.
+//   - retrieve the downstream watchers from the cache for this `aggregated key`.
+//   - trigger the fanout process to downstream watchers by pushing to the
+//     individual downstream response channels in separate go routines.
 //
 // Additionally this function tracks a `done` channel and a `shutdownUpstream`
 // function. `done` is a channel that gets closed in two places:
-// 1. when server shutdown is triggered. See the `shutdown` function in this
-//    file for more information.
-// 2. when cache TTL expires for this aggregated key. See the `onCacheEvicted`
-//    function in this file for more information.
+//  1. when server shutdown is triggered. See the `shutdown` function in this
+//     file for more information.
+//  2. when cache TTL expires for this aggregated key. See the `onCacheEvicted`
+//     function in this file for more information.
+//
 // When the `done` channel is closed, we call the `shutdownUpstream` callback
 // function. This will signify to the upstream client that we no longer require
 // responses from this stream because the downstream connections have been

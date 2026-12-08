@@ -11,7 +11,7 @@ import (
 	"github.com/envoyproxy/xds-relay/internal/app/transport"
 	"google.golang.org/protobuf/types/known/structpb"
 
-	"github.com/uber-go/tally"
+	"github.com/uber-go/tally/v4"
 
 	aggregationv1 "github.com/envoyproxy/xds-relay/pkg/api/aggregation/v1"
 )

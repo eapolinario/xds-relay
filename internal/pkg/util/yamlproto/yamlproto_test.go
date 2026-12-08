@@ -6,8 +6,8 @@ import (
 
 	aggregationv1 "github.com/envoyproxy/xds-relay/pkg/api/aggregation/v1"
 
-	. "github.com/onsi/ginkgo"
-	. "github.com/onsi/ginkgo/extensions/table"
+	. "github.com/onsi/ginkgo/v2"
+
 	. "github.com/onsi/gomega"
 	"google.golang.org/protobuf/proto"
 )
@@ -25,7 +25,20 @@ type ResultAction = aggregationv1.ResultPredicate_ResultAction
 type ResultPredicate = aggregationv1.ResultPredicate
 type StringFragment = aggregationv1.ResultPredicate_StringFragment
 
-var positiveTests = []TableEntry{
+type legacyTableEntry struct {
+	Description string
+	Parameters  []interface{}
+}
+
+func describeLegacyTable(description string, body interface{}, entries ...legacyTableEntry) bool {
+	args := []interface{}{body}
+	for _, entry := range entries {
+		args = append(args, Entry(entry.Description, entry.Parameters...))
+	}
+	return DescribeTable(description, args...)
+}
+
+var positiveTests = []legacyTableEntry{
 	{
 		Description: "test result predicate containing string_fragment",
 		Parameters: []interface{}{
@@ -158,7 +171,7 @@ var positiveTests = []TableEntry{
 	},
 }
 
-var negativeTests = []TableEntry{
+var negativeTests = []legacyTableEntry{
 	{
 		Description: "typo in fragments definition, instead of fragments we have fragmentss",
 		Parameters: []interface{}{
@@ -201,7 +214,7 @@ var negativeTests = []TableEntry{
 	},
 }
 
-var positiveTestsForKeyerConfigurationProto = []TableEntry{
+var positiveTestsForKeyerConfigurationProto = []legacyTableEntry{
 	{
 		Description: "should be able to load valid KeyerConfiguration protos",
 		Parameters: []interface{}{
@@ -228,7 +241,7 @@ var positiveTestsForKeyerConfigurationProto = []TableEntry{
 	},
 }
 
-var negativeTestsForKeyerConfigurationProto = []TableEntry{
+var negativeTestsForKeyerConfigurationProto = []legacyTableEntry{
 	{
 		Description: "empty list of RequestTypeMatch in the single rule",
 		Parameters: []interface{}{
@@ -305,7 +318,7 @@ var negativeTestsForKeyerConfigurationProto = []TableEntry{
 }
 
 var _ = Describe("yamlproto tests", func() {
-	DescribeTable("should be able to convert from yaml to proto",
+	describeLegacyTable("should be able to convert from yaml to proto",
 		func(ymlFixtureFilename string, expectedProto proto.Message) {
 			ymlBytes, err := ioutil.ReadFile(fmt.Sprintf("testdata/%s", ymlFixtureFilename))
 			Expect(err).To(BeNil())
@@ -319,7 +332,7 @@ var _ = Describe("yamlproto tests", func() {
 		},
 		positiveTests...)
 
-	DescribeTable("should not be able to convert from yaml to proto",
+	describeLegacyTable("should not be able to convert from yaml to proto",
 		func(ymlFixtureFilename string, protoToUnmarshal proto.Message, expectedErrorMessage string) {
 			ymlBytes, err := ioutil.ReadFile(fmt.Sprintf("testdata/%s", ymlFixtureFilename))
 			Expect(err).To(BeNil())
@@ -329,7 +342,7 @@ var _ = Describe("yamlproto tests", func() {
 		},
 		negativeTests...)
 
-	DescribeTable("should load and validate KeyerConfiguration",
+	describeLegacyTable("should load and validate KeyerConfiguration",
 		func(ymlFixtureFilename string) {
 			ymlBytes, err := ioutil.ReadFile(fmt.Sprintf("testdata/%s", ymlFixtureFilename))
 			Expect(err).To(BeNil())
@@ -340,7 +353,7 @@ var _ = Describe("yamlproto tests", func() {
 		},
 		positiveTestsForKeyerConfigurationProto...)
 
-	DescribeTable("should load yaml but validation for KeyerConfiguration should fail",
+	describeLegacyTable("should load yaml but validation for KeyerConfiguration should fail",
 		func(ymlFixtureFilename string, expectedErrorMessage string) {
 			ymlBytes, err := ioutil.ReadFile(fmt.Sprintf("testdata/%s", ymlFixtureFilename))
 			Expect(err).To(BeNil())

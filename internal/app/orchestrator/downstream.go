@@ -17,7 +17,7 @@ import (
 	"github.com/envoyproxy/xds-relay/internal/app/cache"
 	"github.com/envoyproxy/xds-relay/internal/app/mapper"
 	"github.com/envoyproxy/xds-relay/internal/app/transport"
-	"github.com/uber-go/tally"
+	"github.com/uber-go/tally/v4"
 )
 
 // downstreamResponseMap is a map of downstream xDS client requests to response

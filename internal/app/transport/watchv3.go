@@ -6,7 +6,7 @@ import (
 
 	gcpv3 "github.com/envoyproxy/go-control-plane/pkg/cache/v3"
 	"github.com/envoyproxy/xds-relay/internal/app/metrics"
-	"github.com/uber-go/tally"
+	"github.com/uber-go/tally/v4"
 )
 
 var _ Watch = &watchV3{}

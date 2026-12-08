@@ -11,8 +11,8 @@ import (
 	gcpv3 "github.com/envoyproxy/go-control-plane/pkg/cache/v3"
 	resourcev2 "github.com/envoyproxy/go-control-plane/pkg/resource/v2"
 	resourcev3 "github.com/envoyproxy/go-control-plane/pkg/resource/v3"
-	. "github.com/onsi/ginkgo"
-	. "github.com/onsi/ginkgo/extensions/table"
+	. "github.com/onsi/ginkgo/v2"
+
 	. "github.com/onsi/gomega"
 
 	"github.com/envoyproxy/xds-relay/internal/pkg/stats"
@@ -35,8 +35,16 @@ var discoveryRequest2v2 = &gcp.Request{TypeUrl: resourcev2.ListenerType}
 var discoveryRequest2v3 = &gcpv3.Request{TypeUrl: resourcev3.ListenerType}
 var mockScope = stats.NewMockScope("mockwatch")
 
+func describeWatchTable(description string, body interface{}, entries ...TableEntry) bool {
+	args := []interface{}{body}
+	for _, entry := range entries {
+		args = append(args, entry)
+	}
+	return DescribeTable(description, args...)
+}
+
 var _ = Describe("TestWatch", func() {
-	DescribeTable("TestGetChannel", func(w Watch, v version) {
+	describeWatchTable("TestGetChannel", func(w Watch, v version) {
 		var wg sync.WaitGroup
 		wg.Add(1)
 		go func() {
@@ -50,7 +58,7 @@ var _ = Describe("TestWatch", func() {
 		Entry("V3", newWatchV3(mockScope), V3),
 	}...)
 
-	DescribeTable("TestSendSuccessful", func(w Watch, r Response, expected interface{}, v version) {
+	describeWatchTable("TestSendSuccessful", func(w Watch, r Response, expected interface{}, v version) {
 		var wg sync.WaitGroup
 		wg.Add(2)
 		go func() {
@@ -79,7 +87,7 @@ var _ = Describe("TestWatch", func() {
 			V3),
 	}...)
 
-	DescribeTable("TestSendFalseWhenBlocked", func(w Watch, resp Response) {
+	describeWatchTable("TestSendFalseWhenBlocked", func(w Watch, resp Response) {
 		var wg sync.WaitGroup
 		wg.Add(2)
 		// We perform 2 sends with no receive on w.Out .
@@ -95,7 +103,7 @@ var _ = Describe("TestWatch", func() {
 		Entry("V3", newWatchV3(mockScope), NewResponseV3(discoveryRequestv3, discoveryResponsev3)),
 	}...)
 
-	DescribeTable("TestNoPanicOnSendAfterClose", func(w Watch, r Response, expected interface{}, v version) {
+	describeWatchTable("TestNoPanicOnSendAfterClose", func(w Watch, r Response, expected interface{}, v version) {
 		err := w.Send(r)
 		Expect(err).To(BeNil())
 		w.Close()
@@ -119,7 +127,7 @@ var _ = Describe("TestWatch", func() {
 			V3),
 	}...)
 
-	DescribeTable("TestSendDequeue", func(w Watch, r, r2 Response, expected interface{}, v version) {
+	describeWatchTable("TestSendDequeue", func(w Watch, r, r2 Response, expected interface{}, v version) {
 		// Send two responses in sequence. The second one should be dequeued.
 		var wg sync.WaitGroup
 		wg.Add(2)

@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/golang/groupcache/lru"
-	"github.com/uber-go/tally"
+	"github.com/uber-go/tally/v4"
 
 	"github.com/envoyproxy/xds-relay/internal/app/metrics"
 	"github.com/envoyproxy/xds-relay/internal/app/transport"
@@ -257,7 +257,7 @@ func (c *cache) DeleteKey(key string) error {
 	_, found := c.cache.Get(key)
 	if !found {
 		metrics.CacheDeleteKeySubscope(c.scope, key).Counter(metrics.CacheDeleteKeyError).Inc(1)
-		return fmt.Errorf(fmt.Sprintf("unable to delete entry for nonexistent key: %s", key))
+		return fmt.Errorf("unable to delete entry for nonexistent key: %s", key)
 	}
 	c.cache.Remove(key)
 	metrics.CacheDeleteKeySubscope(c.scope, key).Counter(metrics.CacheDeleteKeySuccess).Inc(1)

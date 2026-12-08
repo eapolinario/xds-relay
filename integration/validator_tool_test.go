@@ -1,3 +1,4 @@
+//go:build integration
 // +build integration
 
 package integration
@@ -9,8 +10,8 @@ import (
 	"path"
 	"testing"
 
-	. "github.com/onsi/ginkgo"
-	. "github.com/onsi/ginkgo/extensions/table"
+	. "github.com/onsi/ginkgo/v2"
+
 	. "github.com/onsi/gomega"
 )
 
@@ -36,7 +37,7 @@ func TestConfigurationValidatorTool(t *testing.T) {
 	RunSpecs(t, "configuration-validator integration tests suite")
 }
 
-var validatorToolTestCases = []TableEntry{
+var validatorToolTestCases = []legacyTableEntry{
 	{
 		Description: "a small positive test",
 		Parameters: []interface{}{
@@ -75,7 +76,7 @@ var validatorToolTestCases = []TableEntry{
 }
 
 var _ = Describe("Integration tests for the validator tool", func() {
-	DescribeTable("table driven integration tests for the validator tool",
+	describeLegacyTable("table driven integration tests for the validator tool",
 		func(ymlFilename string, wantErr bool, errorMessage string) {
 			dir, err := os.Getwd()
 			Expect(err).To(BeNil())

@@ -1,3 +1,4 @@
+//go:build integration
 // +build integration
 
 package integration
@@ -13,7 +14,7 @@ import (
 	"time"
 
 	"github.com/envoyproxy/xds-relay/internal/pkg/stats"
-	"github.com/uber-go/tally"
+	"github.com/uber-go/tally/v4"
 	"google.golang.org/grpc/connectivity"
 
 	gcpcachev2 "github.com/envoyproxy/go-control-plane/pkg/cache/v2"
