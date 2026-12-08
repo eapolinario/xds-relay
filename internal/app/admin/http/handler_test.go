@@ -161,6 +161,18 @@ func TestAdminServer_LogLevelHandler(t *testing.T) {
 	assert.Contains(t, output, "qux")
 }
 
+func TestAdminServer_LogLevelHandlerEscapesInvalidInput(t *testing.T) {
+	var buf bytes.Buffer
+	logger := log.NewMock("error", &buf)
+	req := httptest.NewRequest(http.MethodPost, logURL+"/%3Cscript%3E", nil)
+	rr := httptest.NewRecorder()
+
+	logLevelHandler(logger).ServeHTTP(rr, req)
+
+	assert.Equal(t, http.StatusBadRequest, rr.Code)
+	assert.Contains(t, rr.Body.String(), "&lt;script&gt;")
+}
+
 func TestAdminServer_LogLevelHandler_GetLevel(t *testing.T) {
 	for _, url := range []string{logURL, logURL} {
 		var buf bytes.Buffer
@@ -194,7 +206,7 @@ func TestAdminServer_LogLevelHandler_GetLevel(t *testing.T) {
 
 func TestMarshalResources(t *testing.T) {
 	listener := &listenerpb.Listener{
-		Name: "lds resource",
+		Name: testLDSResource,
 	}
 	listenerAny, err := anypb.New(listener)
 	assert.NoError(t, err)
@@ -203,12 +215,12 @@ func TestMarshalResources(t *testing.T) {
 	})
 	assert.NotNil(t, marshalled)
 	assert.Equal(t, 1, len(marshalled.Listeners))
-	assert.Equal(t, "lds resource", marshalled.Listeners[0].(*listenerpb.Listener).Name)
+	assert.Equal(t, testLDSResource, marshalled.Listeners[0].(*listenerpb.Listener).Name)
 }
 
 func TestMarshalDiscoveryResponse(t *testing.T) {
 	listener := &listenerpb.Listener{
-		Name: "lds resource",
+		Name: testLDSResource,
 	}
 	listenerAny, err := anypb.New(listener)
 	assert.NoError(t, err)

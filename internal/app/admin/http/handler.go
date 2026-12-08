@@ -2,6 +2,7 @@ package handler
 
 import (
 	"fmt"
+	"html"
 	"net/http"
 	"net/http/pprof"
 	"net/url"
@@ -187,7 +188,7 @@ func logLevelHandler(l log.Logger) http.HandlerFunc {
 			_, parseLogLevelErr := zap.ParseLogLevel(logLevel)
 			if parseLogLevelErr != nil {
 				w.WriteHeader(http.StatusBadRequest)
-				fmt.Fprintf(w, "Invalid log level: %s\n", logLevel)
+				fmt.Fprintf(w, "Invalid log level: %s\n", html.EscapeString(logLevel))
 				return
 			}
 			l.UpdateLogLevel(logLevel)

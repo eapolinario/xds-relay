@@ -20,6 +20,7 @@ import (
 	"github.com/envoyproxy/xds-relay/internal/pkg/util"
 	"github.com/uber-go/tally/v4"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/keepalive"
 )
 
@@ -111,9 +112,10 @@ func New(
 	namedLogger := logger.Named("upstream_client")
 	namedLogger.With("address", url).Info(ctx, "Initiating upstream connection")
 	subScope := scope.SubScope(metrics.ScopeUpstream)
-	conn, err := grpc.Dial(
+	// Dial retains passthrough resolution and starts connecting immediately.
+	conn, err := grpc.Dial( //nolint:staticcheck
 		url,
-		grpc.WithInsecure(),
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithKeepaliveParams(keepalive.ClientParameters{
 			PermitWithoutStream: true,
 			Time:                callOptions.ConnKeepaliveTimeout,

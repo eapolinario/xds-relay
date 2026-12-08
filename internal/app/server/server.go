@@ -116,7 +116,8 @@ func RunWithContext(ctx context.Context, cancel context.CancelFunc, bootstrapCon
 	adminPort := strconv.FormatUint(uint64(bootstrapConfig.Admin.Address.PortValue), 10)
 	adminAddress := net.JoinHostPort(bootstrapConfig.Admin.Address.Address, adminPort)
 	adminServer := &http.Server{
-		Addr: adminAddress,
+		Addr:              adminAddress,
+		ReadHeaderTimeout: 10 * time.Second,
 	}
 
 	weboff := make(chan bool, 1)

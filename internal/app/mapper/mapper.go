@@ -373,7 +373,7 @@ func getResultFromResourceNamesPredicate(
 	resourceNamesFragment := predicate.GetResourceNamesFragment()
 
 	index := resourceNamesFragment.GetElement()
-	if index < 0 || index >= int32(len(resourceNames)) {
+	if index < 0 || int64(index) >= int64(len(resourceNames)) {
 		return false, "", fmt.Errorf("ResourceNamesFragment.Element cannot be negative or larger than length")
 	}
 	resource := resourceNames[index]
