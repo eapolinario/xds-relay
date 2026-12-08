@@ -55,8 +55,13 @@ docker run --rm --network none \
   xds-relay-e2e make e2e-tests
 ```
 
-The isolated test exercises v3 discovery, cache fanout, traffic through Envoy,
-and admin readiness and shutdown; v2 discovery is rejected.
+The isolated tests exercise v3 discovery, cache fanout, traffic through Envoy,
+and admin readiness and shutdown; v2 discovery is rejected. A two-Envoy
+resilience scenario uses identical resource names under separate node keys,
+changes one backend, restarts an Envoy entirely from cache during a management
+server outage, then verifies automatic recovery, resource removal/re-addition,
+and downstream reconnects. The other Envoy's traffic is checked continuously
+for failures or cross-node leakage throughout the scenario.
 
 ## Example
 

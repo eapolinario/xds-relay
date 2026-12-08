@@ -37,7 +37,12 @@ type managementServer struct {
 
 func startManagementServer(t *testing.T) *managementServer {
 	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	return startManagementServerAt(t, "127.0.0.1:0")
+}
+
+func startManagementServerAt(t *testing.T, address string) *managementServer {
+	t.Helper()
+	listener, err := net.Listen("tcp", address)
 	require.NoError(t, err)
 
 	ctx, cancel := context.WithCancel(context.Background())
