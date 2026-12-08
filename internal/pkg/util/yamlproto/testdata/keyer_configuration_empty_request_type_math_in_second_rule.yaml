@@ -3,8 +3,8 @@ fragments:
     - match:
         request_type_match:
           types:
-            - type.googleapis.com/envoy.api.v2.Endpoint
-            - type.googleapis.com/envoy.api.v2.Listener
+            - type.googleapis.com/envoy.config.endpoint.v3.ClusterLoadAssignment
+            - type.googleapis.com/envoy.config.listener.v3.Listener
       result:
         string_fragment: "abc"
   - rules:

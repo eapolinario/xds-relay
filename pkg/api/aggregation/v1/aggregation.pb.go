@@ -583,7 +583,7 @@ type MatchPredicate_AnyMatch struct {
 
 type MatchPredicate_RequestTypeMatch_ struct {
 	// Match on an Envoy request type.
-	// Ex: "type.googleapis.com/envoy.api.v2.Listener"
+	// Ex: "type.googleapis.com/envoy.config.listener.v3.Listener"
 	RequestTypeMatch *MatchPredicate_RequestTypeMatch `protobuf:"bytes,5,opt,name=request_type_match,json=requestTypeMatch,proto3,oneof"`
 }
 
@@ -834,7 +834,7 @@ func (x *KeyerConfiguration_Fragment_Rule) GetResult() *ResultPredicate {
 type MatchPredicate_RequestTypeMatch struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// One or more Envoy request types to match on.
-	// Ex: "type.googleapis.com/envoy.api.v2.Listener"
+	// Ex: "type.googleapis.com/envoy.config.listener.v3.Listener"
 	Types         []string `protobuf:"bytes,1,rep,name=types,proto3" json:"types,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

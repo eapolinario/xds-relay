@@ -151,8 +151,8 @@ var positiveTests = []legacyTableEntry{
 									Type: &aggregationv1.MatchPredicate_RequestTypeMatch_{
 										RequestTypeMatch: &RequestTypeMatch{
 											Types: []string{
-												"type.googleapis.com/envoy.api.v2.Endpoint",
-												"type.googleapis.com/envoy.api.v2.Listener",
+												"type.googleapis.com/envoy.config.endpoint.v3.ClusterLoadAssignment",
+												"type.googleapis.com/envoy.config.listener.v3.Listener",
 											},
 										},
 									},
