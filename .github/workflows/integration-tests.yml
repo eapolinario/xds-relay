@@ -1,30 +1,26 @@
 name: integration
 on:
-  # Deferred until the integration-test modernization phase.
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
   workflow_dispatch:
-env:
-  ACTIONS_ALLOW_UNSECURE_COMMANDS: true
+
+permissions:
+  contents: read
+
 jobs:
   tests:
     strategy:
       matrix:
-        go-version: [1.14.x]
         platform: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.platform }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v2
-      - name: Install Go
-        uses: actions/setup-go@v2-beta
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
         with:
-          go-version: ${{ matrix.go-version }}
-      - name: Build xds-relay binary
-        run: make compile
-      - name: Build configuration validator tool
-        run: make compile-validator-tool
-      - name: Run integration tests
-        uses: nick-invision/retry@v1
-        with:
-          timeout_minutes: 10
-          max_attempts: 3
-          command: make integration-tests
+          go-version-file: go.mod
+      - name: Integration tests
+        run: make integration-tests
+      - name: Integration race tests
+        run: go test -mod=readonly -race -tags integration -count=1 -timeout=2m ./integration

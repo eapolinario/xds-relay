@@ -38,7 +38,25 @@ This is a development environment, not a sandboxed Nix build of the application;
 Go downloads modules using the committed `go.mod` and `go.sum`.
 Run `make unit` and `make compile` inside the shell. `make compile-protos`
 uses the shell's `protoc` and installs the pinned Go generators into `bin/`.
-Integration and end-to-end workflows are deferred and are not yet validated.
+
+Run `make integration-tests` to build the CLI tools and test configuration,
+upstream discovery, and shutdown. For the Envoy end-to-end test, Docker must
+be available; populate the Go module cache first, then run:
+
+```sh
+go mod download
+make build-e2e-tests-docker-image
+docker run --rm --network none \
+  --mount type=bind,src="$PWD",dst=/xds-relay,readonly \
+  --mount type=bind,src="$(go env GOMODCACHE)",dst=/go/pkg/mod,readonly \
+  --tmpfs /xds-relay/bin:exec,mode=0755 \
+  -e GOPROXY=off -e GOSUMDB=off -e GOTOOLCHAIN=local \
+  -e GOFLAGS="-buildvcs=false -race" \
+  xds-relay-e2e make e2e-tests
+```
+
+The isolated test exercises v3 discovery, cache fanout, traffic through Envoy,
+and admin readiness and shutdown; v2 discovery is rejected.
 
 ## Example
 
