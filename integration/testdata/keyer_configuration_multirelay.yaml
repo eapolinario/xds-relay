@@ -1,0 +1,57 @@
+# LDS is node-specific because Envoys share a network namespace but need unique listener ports.
+# CDS, EDS, and RDS are shared by node.cluster within each relay.
+fragments:
+  - rules:
+      - match:
+          request_type_match:
+            types:
+              - "type.googleapis.com/envoy.config.listener.v3.Listener"
+              - "type.googleapis.com/envoy.config.cluster.v3.Cluster"
+              - "type.googleapis.com/envoy.config.endpoint.v3.ClusterLoadAssignment"
+              - "type.googleapis.com/envoy.config.route.v3.RouteConfiguration"
+        result:
+          request_node_fragment:
+            cluster_action: { exact: true }
+  - rules:
+      - match:
+          request_type_match:
+            types:
+              - "type.googleapis.com/envoy.config.listener.v3.Listener"
+        result:
+          request_node_fragment:
+            id_action: { exact: true }
+  - rules:
+      - match:
+          request_type_match:
+            types:
+              - "type.googleapis.com/envoy.config.listener.v3.Listener"
+        result:
+          string_fragment: "lds"
+      - match:
+          request_type_match:
+            types:
+              - "type.googleapis.com/envoy.config.cluster.v3.Cluster"
+        result:
+          string_fragment: "cds"
+      - match:
+          request_type_match:
+            types:
+              - "type.googleapis.com/envoy.config.endpoint.v3.ClusterLoadAssignment"
+        result:
+          string_fragment: "eds"
+      - match:
+          request_type_match:
+            types:
+              - "type.googleapis.com/envoy.config.route.v3.RouteConfiguration"
+        result:
+          string_fragment: "rds"
+  - rules:
+      - match:
+          request_type_match:
+            types:
+              - "type.googleapis.com/envoy.config.endpoint.v3.ClusterLoadAssignment"
+              - "type.googleapis.com/envoy.config.route.v3.RouteConfiguration"
+        result:
+          resource_names_fragment:
+            element: 0
+            action: { exact: true }

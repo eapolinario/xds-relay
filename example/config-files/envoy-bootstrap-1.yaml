@@ -2,7 +2,6 @@ node:
   id: envoy-client-1
   cluster: staging
 admin:
-  access_log_path: /dev/null
   address:
     socket_address:
       address: 127.0.0.1
@@ -29,5 +28,9 @@ static_resources:
               socket_address:
                 address: 127.0.0.1
                 port_value: 9991
-    http2_protocol_options: {}
+    typed_extension_protocol_options:
+      envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+        "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+        explicit_http_config:
+          http2_protocol_options: {}
     name: xds_cluster

@@ -4,9 +4,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cactus/go-statsd-client/statsd"
-	"github.com/uber-go/tally"
-	tallystatsd "github.com/uber-go/tally/statsd"
+	"github.com/cactus/go-statsd-client/v5/statsd"
+	"github.com/uber-go/tally/v4"
+	tallystatsd "github.com/uber-go/tally/v4/statsd"
 )
 
 func NewStatsdPointTagsReporter(statsdClient statsd.Statter) tally.StatsReporter {

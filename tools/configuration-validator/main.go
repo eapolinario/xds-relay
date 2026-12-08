@@ -1,7 +1,6 @@
 package main
 
 import (
-	"io/ioutil"
 	"log"
 	"os"
 
@@ -33,7 +32,7 @@ The same proto file is annotated with
 to enforce semantic rules. Both the xds-relay initialization and the CLI share the same validation method.
 `,
 		Run: func(cmd *cobra.Command, args []string) {
-			yamlFileContent, err := ioutil.ReadFile(cfgFile)
+			yamlFileContent, err := os.ReadFile(cfgFile)
 			if err != nil {
 				log.Fatal(err)
 			}

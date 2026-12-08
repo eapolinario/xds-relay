@@ -1,16 +1,15 @@
+//go:build integration
 // +build integration
 
 package integration
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
 	"path"
-	"testing"
 
-	. "github.com/onsi/ginkgo"
-	. "github.com/onsi/ginkgo/extensions/table"
+	. "github.com/onsi/ginkgo/v2"
+
 	. "github.com/onsi/gomega"
 )
 
@@ -19,24 +18,7 @@ const (
 	aggregationSubcommand   = "aggregation"
 )
 
-func TestMain(m *testing.M) {
-	// We rely on this simple method of finding the root of the repo to be able to run the tests, as
-	// opposed to using a more elaborate method like setting an environment variable.
-	err := os.Chdir("..")
-	if err != nil {
-		fmt.Printf("could not change dir: %v", err)
-		os.Exit(1)
-	}
-
-	os.Exit(m.Run())
-}
-
-func TestConfigurationValidatorTool(t *testing.T) {
-	RegisterFailHandler(Fail)
-	RunSpecs(t, "configuration-validator integration tests suite")
-}
-
-var validatorToolTestCases = []TableEntry{
+var validatorToolTestCases = []legacyTableEntry{
 	{
 		Description: "a small positive test",
 		Parameters: []interface{}{
@@ -48,7 +30,7 @@ var validatorToolTestCases = []TableEntry{
 	{
 		Description: "a more comprehensive positive test - copied from the tech spec",
 		Parameters: []interface{}{
-			"./integration/testdata/keyer_configuration_complete_tech_spec.yaml",
+			completeKeyerConfiguration,
 			false,
 			"",
 		},
@@ -75,7 +57,7 @@ var validatorToolTestCases = []TableEntry{
 }
 
 var _ = Describe("Integration tests for the validator tool", func() {
-	DescribeTable("table driven integration tests for the validator tool",
+	describeLegacyTable("table driven integration tests for the validator tool",
 		func(ymlFilename string, wantErr bool, errorMessage string) {
 			dir, err := os.Getwd()
 			Expect(err).To(BeNil())
@@ -88,7 +70,7 @@ var _ = Describe("Integration tests for the validator tool", func() {
 				// There is an extra newline in the output.
 				Expect(string(output)).Should(HaveSuffix(errorMessage + "\n"))
 			} else {
-				Expect(err).To(BeNil())
+				Expect(err).NotTo(HaveOccurred(), "command output:\n%s", output)
 			}
 		}, validatorToolTestCases...)
 

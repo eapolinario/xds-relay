@@ -3,13 +3,13 @@ package stringify
 import (
 	"testing"
 
-	v2 "github.com/envoyproxy/go-control-plane/envoy/api/v2"
-	core "github.com/envoyproxy/go-control-plane/envoy/api/v2/core"
+	core "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
+	discovery "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
 	"github.com/stretchr/testify/assert"
 )
 
 func TestInterfaceToString(t *testing.T) {
-	testRequest := v2.DiscoveryRequest{
+	testRequest := discovery.DiscoveryRequest{
 		VersionInfo: "version_A",
 		Node: &core.Node{
 			Id:      "id_A",
@@ -37,8 +37,7 @@ func TestInterfaceToString(t *testing.T) {
 }
 
 func TestInterfaceToString_UnknownTypeError(t *testing.T) {
-	testRequestMap := make(map[*v2.DiscoveryRequest]bool)
-	requestMapString, err := InterfaceToString(testRequestMap)
-	assert.EqualError(t, err, "json: unsupported type: map[*envoy_api_v2.DiscoveryRequest]bool")
+	requestMapString, err := InterfaceToString(make(chan int))
+	assert.EqualError(t, err, "json: unsupported type: chan int")
 	assert.Equal(t, "", requestMapString)
 }

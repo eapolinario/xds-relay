@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/envoyproxy/xds-relay/internal/pkg/util/testutils"
-	"github.com/uber-go/tally"
+	"github.com/uber-go/tally/v4"
 )
 
 func TestSnapshotCounters(t *testing.T) {

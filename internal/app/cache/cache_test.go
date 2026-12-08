@@ -2,25 +2,29 @@ package cache
 
 import (
 	"fmt"
+	"io"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/envoyproxy/xds-relay/internal/app/transport"
 	"github.com/envoyproxy/xds-relay/internal/pkg/stats"
 
-	v2 "github.com/envoyproxy/go-control-plane/envoy/api/v2"
-	core "github.com/envoyproxy/go-control-plane/envoy/api/v2/core"
+	core "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
+	discovery "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
 	"github.com/golang/groupcache/lru"
-	"github.com/golang/protobuf/ptypes/any"
 	"github.com/onsi/gomega"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	any "google.golang.org/protobuf/types/known/anypb"
 
 	"github.com/envoyproxy/xds-relay/internal/pkg/log"
 )
 
 const (
-	testKeyA = "key_A"
-	testKeyB = "key_B"
+	testKeyA           = "key_A"
+	testKeyB           = "key_B"
+	testEvictionReason = "testOnEvict called"
 )
 
 type panicValues struct {
@@ -32,11 +36,11 @@ func testOnEvict(key string, value Resource) {
 	// TODO: Simulate eviction behavior, e.g. closing of streams.
 	panic(panicValues{
 		key:    key,
-		reason: "testOnEvict called",
+		reason: testEvictionReason,
 	})
 }
 
-var testRequestA = v2.DiscoveryRequest{
+var testRequestA = discovery.DiscoveryRequest{
 	VersionInfo: "version_A",
 	Node: &core.Node{
 		Id:      "id_A",
@@ -47,7 +51,7 @@ var testRequestA = v2.DiscoveryRequest{
 	ResponseNonce: "nonce_A",
 }
 
-var testRequestB = v2.DiscoveryRequest{
+var testRequestB = discovery.DiscoveryRequest{
 	VersionInfo: "version_B",
 	Node: &core.Node{
 		Id:      "id_B",
@@ -58,7 +62,7 @@ var testRequestB = v2.DiscoveryRequest{
 	ResponseNonce: "nonce_B",
 }
 
-var testDiscoveryResponse = v2.DiscoveryResponse{
+var testDiscoveryResponse = discovery.DiscoveryResponse{
 	VersionInfo: "version_A",
 	Resources: []*any.Any{
 		{
@@ -74,7 +78,7 @@ var testDiscoveryResponse = v2.DiscoveryResponse{
 }
 
 var testResource = Resource{
-	Resp:     transport.NewResponseV2(&v2.DiscoveryRequest{}, &testDiscoveryResponse),
+	Resp:     transport.NewResponseV3(&discovery.DiscoveryRequest{}, &testDiscoveryResponse),
 	Requests: NewRequestsStore(),
 }
 
@@ -92,7 +96,7 @@ func TestAddRequestAndFetch(t *testing.T) {
 	assert.EqualError(t, err, "no value found for key: key_A")
 	assert.Nil(t, resource)
 
-	err = cache.AddRequest(testKeyA, transport.NewRequestV2(&testRequestA))
+	err = cache.AddRequest(testKeyA, transport.NewRequestV3(&testRequestA))
 	assert.NoError(t, err)
 	countersSnapshot = mockScope.Snapshot().Counters()
 	assert.EqualValues(
@@ -125,18 +129,46 @@ func TestSetResponseAndFetch(t *testing.T) {
 
 	resource, err = cache.Fetch(testKeyA)
 	assert.NoError(t, err)
-	assert.Equal(t, &testDiscoveryResponse, resource.Resp.Get().V2)
+	assert.Equal(t, &testDiscoveryResponse, resource.Resp.Get().V3)
+}
+
+func TestConcurrentFetch(t *testing.T) {
+	c, err := NewCache(2, testOnEvict, 0, log.NewMock("error", io.Discard), stats.NewMockScope("cache"))
+	require.NoError(t, err)
+	_, err = c.SetResponse(testKeyA, testResource.Resp)
+	require.NoError(t, err)
+	_, err = c.SetResponse(testKeyB, testResource.Resp)
+	require.NoError(t, err)
+
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for _, key := range []string{testKeyA, testKeyB, testKeyA, testKeyB} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			for i := 0; i < 1000; i++ {
+				resource, err := c.Fetch(key)
+				if err != nil || resource == nil || resource.Resp == nil {
+					t.Errorf("fetch %q: resource=%v err=%v", key, resource, err)
+					return
+				}
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
 }
 
 func TestAddRequestAndSetResponse(t *testing.T) {
 	cache, err := NewCache(2, testOnEvict, time.Second*60, log.MockLogger, stats.NewMockScope("cache"))
 	assert.NoError(t, err)
 
-	reqA := transport.NewRequestV2(&testRequestA)
+	reqA := transport.NewRequestV3(&testRequestA)
 	err = cache.AddRequest(testKeyA, reqA)
 	assert.NoError(t, err)
 
-	reqB := transport.NewRequestV2(&testRequestB)
+	reqB := transport.NewRequestV3(&testRequestB)
 	err = cache.AddRequest(testKeyA, reqB)
 	assert.NoError(t, err)
 
@@ -150,7 +182,7 @@ func TestAddRequestAndSetResponse(t *testing.T) {
 
 	resource, err := cache.Fetch(testKeyA)
 	assert.NoError(t, err)
-	assert.Equal(t, &testDiscoveryResponse, resource.Resp.Get().V2)
+	assert.Equal(t, &testDiscoveryResponse, resource.Resp.Get().V3)
 }
 
 func TestMaxEntries(t *testing.T) {
@@ -162,13 +194,13 @@ func TestMaxEntries(t *testing.T) {
 
 	resource, err := cache.Fetch(testKeyA)
 	assert.NoError(t, err)
-	assert.Equal(t, &testDiscoveryResponse, resource.Resp.Get().V2)
+	assert.Equal(t, &testDiscoveryResponse, resource.Resp.Get().V3)
 
 	assert.PanicsWithValue(t, panicValues{
 		key:    testKeyA,
-		reason: "testOnEvict called",
+		reason: testEvictionReason,
 	}, func() {
-		err = cache.AddRequest(testKeyB, transport.NewRequestV2(&testRequestB))
+		err = cache.AddRequest(testKeyB, transport.NewRequestV3(&testRequestB))
 		assert.NoError(t, err)
 	})
 
@@ -190,12 +222,12 @@ func TestTTL_Enabled(t *testing.T) {
 
 	resource, err := cache.Fetch(testKeyA)
 	assert.NoError(t, err)
-	assert.Equal(t, &testDiscoveryResponse, resource.Resp.Get().V2)
+	assert.Equal(t, &testDiscoveryResponse, resource.Resp.Get().V3)
 
 	time.Sleep(time.Millisecond * 10)
 	assert.PanicsWithValue(t, panicValues{
 		key:    testKeyA,
-		reason: "testOnEvict called",
+		reason: testEvictionReason,
 	}, func() {
 		resource, err = cache.Fetch(testKeyA)
 		assert.NoError(t, err)
@@ -217,7 +249,7 @@ func TestTTL_Disabled(t *testing.T) {
 
 	resource, err := cache.Fetch(testKeyA)
 	assert.NoError(t, err)
-	assert.Equal(t, &testDiscoveryResponse, resource.Resp.Get().V2)
+	assert.Equal(t, &testDiscoveryResponse, resource.Resp.Get().V3)
 
 	gomega.Consistently(func() (*Resource, error) {
 		return cache.Fetch(testKeyA)
@@ -260,7 +292,7 @@ func TestDeleteRequest(t *testing.T) {
 	cache, err := NewCache(1, testOnEvict, time.Second*60, log.MockLogger, stats.NewMockScope("cache"))
 	assert.NoError(t, err)
 
-	reqA := transport.NewRequestV2(&testRequestA)
+	reqA := transport.NewRequestV3(&testRequestA)
 	err = cache.AddRequest(testKeyA, reqA)
 	assert.NoError(t, err)
 
@@ -274,7 +306,7 @@ func TestDeleteRequest(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, 0, getLength(requests))
 
-	err = cache.DeleteRequest(testKeyB, transport.NewRequestV2(&testRequestB))
+	err = cache.DeleteRequest(testKeyB, transport.NewRequestV3(&testRequestB))
 	assert.NoError(t, err)
 }
 
@@ -282,7 +314,7 @@ func TestDeleteKey(t *testing.T) {
 	cache, err := NewCache(1, testOnEvict, time.Second*60, log.MockLogger, stats.NewMockScope("cache"))
 	assert.NoError(t, err)
 
-	reqA := transport.NewRequestV2(&testRequestA)
+	reqA := transport.NewRequestV3(&testRequestA)
 	err = cache.AddRequest(testKeyA, reqA)
 	assert.NoError(t, err)
 
@@ -292,7 +324,7 @@ func TestDeleteKey(t *testing.T) {
 
 	assert.PanicsWithValue(t, panicValues{
 		key:    testKeyA,
-		reason: "testOnEvict called",
+		reason: testEvictionReason,
 	}, func() {
 		err = cache.DeleteKey(testKeyA)
 		assert.NoError(t, err)

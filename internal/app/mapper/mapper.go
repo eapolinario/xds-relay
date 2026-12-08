@@ -5,13 +5,12 @@ import (
 	"regexp"
 	"strings"
 
-	v2 "github.com/envoyproxy/go-control-plane/pkg/resource/v2"
 	v3 "github.com/envoyproxy/go-control-plane/pkg/resource/v3"
 	"github.com/envoyproxy/xds-relay/internal/app/metrics"
 	"github.com/envoyproxy/xds-relay/internal/app/transport"
 	"google.golang.org/protobuf/types/known/structpb"
 
-	"github.com/uber-go/tally"
+	"github.com/uber-go/tally/v4"
 
 	aggregationv1 "github.com/envoyproxy/xds-relay/pkg/api/aggregation/v1"
 )
@@ -25,7 +24,7 @@ type Mapper interface {
 	// GetKey converts a request into an aggregated key
 	// Returns error if the regex parsing in the config fails to compile or match
 	// A DiscoveryRequest will always contain typeUrl
-	// ADS will contain typeUrl https://github.com/envoyproxy/envoy/blob/master/api/envoy/api/v2/discovery.proto#L46
+	// ADS requests contain a type URL.
 	// Implicit xds requests will have typeUrl set because go-control-plane mutates the DiscoveryRequest
 	// ref: https://github.com/envoyproxy/go-control-plane/blob/master/pkg/server/server.go#L310
 	GetKey(request transport.Request) (string, error)
@@ -94,7 +93,7 @@ func (mapper *mapper) GetKey(request transport.Request) (string, error) {
 }
 
 func isEDS(typeURL string) bool {
-	return v2.EndpointType == typeURL || v3.EndpointType == typeURL
+	return v3.EndpointType == typeURL
 }
 
 func isMatch(matchPredicate *matchPredicate, typeURL string, req transport.Request) (bool, error) {
@@ -374,7 +373,7 @@ func getResultFromResourceNamesPredicate(
 	resourceNamesFragment := predicate.GetResourceNamesFragment()
 
 	index := resourceNamesFragment.GetElement()
-	if index < 0 || index >= int32(len(resourceNames)) {
+	if index < 0 || int64(index) >= int64(len(resourceNames)) {
 		return false, "", fmt.Errorf("ResourceNamesFragment.Element cannot be negative or larger than length")
 	}
 	resource := resourceNames[index]

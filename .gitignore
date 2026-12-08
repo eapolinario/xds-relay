@@ -2,6 +2,7 @@
 bin/
 # third-party dependencies via go mod
 vendor/
+.direnv/
 # ginkgo test coverage files
 *.coverprofile
 # IDE settings

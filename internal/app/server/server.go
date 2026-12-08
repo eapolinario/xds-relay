@@ -12,14 +12,12 @@ import (
 	"syscall"
 	"time"
 
-	api "github.com/envoyproxy/go-control-plane/envoy/api/v2"
 	clusterservice "github.com/envoyproxy/go-control-plane/envoy/service/cluster/v3"
 	endpointservice "github.com/envoyproxy/go-control-plane/envoy/service/endpoint/v3"
 	listenerservice "github.com/envoyproxy/go-control-plane/envoy/service/listener/v3"
 	routeservice "github.com/envoyproxy/go-control-plane/envoy/service/route/v3"
-	gcpv2 "github.com/envoyproxy/go-control-plane/pkg/server/v2"
 	gcpv3 "github.com/envoyproxy/go-control-plane/pkg/server/v3"
-	"github.com/uber-go/tally"
+	"github.com/uber-go/tally/v4"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/channelz/service"
 
@@ -117,13 +115,13 @@ func RunWithContext(ctx context.Context, cancel context.CancelFunc, bootstrapCon
 	// Configure admin server.
 	adminPort := strconv.FormatUint(uint64(bootstrapConfig.Admin.Address.PortValue), 10)
 	adminAddress := net.JoinHostPort(bootstrapConfig.Admin.Address.Address, adminPort)
-	adminServer := &http.Server{
-		Addr: adminAddress,
-	}
-
 	weboff := make(chan bool, 1)
 	weboff <- true
-	handler.RegisterHandlers(bootstrapConfig, &orchestrator, weboff, logger)
+	adminServer := &http.Server{
+		Addr:              adminAddress,
+		Handler:           handler.NewHandler(bootstrapConfig, &orchestrator, weboff, logger),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
 
 	defer close(weboff)
 
@@ -198,12 +196,6 @@ func startServer(ctx context.Context, logger log.Logger, scope tally.Scope,
 }
 
 func registerEndpoints(ctx context.Context, g *grpc.Server, o orchestrator.Orchestrator) {
-	gcpv2 := gcpv2.NewServer(ctx, orchestrator.NewV2(o), nil)
-	api.RegisterRouteDiscoveryServiceServer(g, gcpv2)
-	api.RegisterClusterDiscoveryServiceServer(g, gcpv2)
-	api.RegisterEndpointDiscoveryServiceServer(g, gcpv2)
-	api.RegisterListenerDiscoveryServiceServer(g, gcpv2)
-
 	gcpv3 := gcpv3.NewServer(ctx, orchestrator.NewV3(o), nil)
 	routeservice.RegisterRouteDiscoveryServiceServer(g, gcpv3)
 	clusterservice.RegisterClusterDiscoveryServiceServer(g, gcpv3)

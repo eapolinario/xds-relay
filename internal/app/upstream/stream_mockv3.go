@@ -53,15 +53,15 @@ func (stream *mockGrpcStreamV3) RecvMsg(m interface{}) error {
 }
 
 func (stream *mockGrpcStreamV3) Send(*v2.DiscoveryRequest) error {
-	return fmt.Errorf("Not implemented")
+	return fmt.Errorf("not implemented")
 }
 
 func (stream *mockGrpcStreamV3) Recv() (*v2.DiscoveryResponse, error) {
-	return nil, fmt.Errorf("Not implemented")
+	return nil, fmt.Errorf("not implemented")
 }
 
 func (stream *mockGrpcStreamV3) Header() (metadata.MD, error) {
-	return nil, fmt.Errorf("Not implemented")
+	return nil, fmt.Errorf("not implemented")
 }
 
 func (stream *mockGrpcStreamV3) Trailer() metadata.MD {
@@ -79,7 +79,7 @@ func (stream *mockGrpcStreamV3) Context() context.Context {
 func (c *mockClientV3) StreamListeners(
 	ctx context.Context,
 	opts ...grpc.CallOption) (listenerservice.ListenerDiscoveryService_StreamListenersClient, error) {
-	if c.errorOnStreamCreate != nil && len(c.errorOnStreamCreate) != 0 {
+	if len(c.errorOnStreamCreate) != 0 {
 		e := c.errorOnStreamCreate[0]
 		c.errorOnStreamCreate = c.errorOnStreamCreate[1:]
 		return nil, e
@@ -90,7 +90,7 @@ func (c *mockClientV3) StreamListeners(
 func (c *mockClientV3) StreamClusters(
 	ctx context.Context,
 	opts ...grpc.CallOption) (clusterservice.ClusterDiscoveryService_StreamClustersClient, error) {
-	if c.errorOnStreamCreate != nil && len(c.errorOnStreamCreate) != 0 {
+	if len(c.errorOnStreamCreate) != 0 {
 		e := c.errorOnStreamCreate[0]
 		c.errorOnStreamCreate = c.errorOnStreamCreate[1:]
 		return nil, e
@@ -101,7 +101,7 @@ func (c *mockClientV3) StreamClusters(
 func (c *mockClientV3) StreamRoutes(
 	ctx context.Context,
 	opts ...grpc.CallOption) (routeservice.RouteDiscoveryService_StreamRoutesClient, error) {
-	if c.errorOnStreamCreate != nil && len(c.errorOnStreamCreate) != 0 {
+	if len(c.errorOnStreamCreate) != 0 {
 		e := c.errorOnStreamCreate[0]
 		c.errorOnStreamCreate = c.errorOnStreamCreate[1:]
 		return nil, e
@@ -112,7 +112,7 @@ func (c *mockClientV3) StreamRoutes(
 func (c *mockClientV3) StreamEndpoints(
 	ctx context.Context,
 	opts ...grpc.CallOption) (endpointservice.EndpointDiscoveryService_StreamEndpointsClient, error) {
-	if c.errorOnStreamCreate != nil && len(c.errorOnStreamCreate) != 0 {
+	if len(c.errorOnStreamCreate) != 0 {
 		e := c.errorOnStreamCreate[0]
 		c.errorOnStreamCreate = c.errorOnStreamCreate[1:]
 		return nil, e
@@ -123,51 +123,51 @@ func (c *mockClientV3) StreamEndpoints(
 func (c *mockClientV3) DeltaListeners(
 	ctx context.Context,
 	opts ...grpc.CallOption) (listenerservice.ListenerDiscoveryService_DeltaListenersClient, error) {
-	return nil, fmt.Errorf("Not implemented")
+	return nil, fmt.Errorf("not implemented")
 }
 
 func (c *mockClientV3) DeltaClusters(
 	ctx context.Context,
 	opts ...grpc.CallOption) (clusterservice.ClusterDiscoveryService_DeltaClustersClient, error) {
-	return nil, fmt.Errorf("Not implemented")
+	return nil, fmt.Errorf("not implemented")
 }
 
 func (c *mockClientV3) DeltaRoutes(
 	ctx context.Context,
 	opts ...grpc.CallOption) (routeservice.RouteDiscoveryService_DeltaRoutesClient, error) {
-	return nil, fmt.Errorf("Not implemented")
+	return nil, fmt.Errorf("not implemented")
 }
 
 func (c *mockClientV3) DeltaEndpoints(
 	ctx context.Context,
 	opts ...grpc.CallOption) (endpointservice.EndpointDiscoveryService_DeltaEndpointsClient, error) {
-	return nil, fmt.Errorf("Not implemented")
+	return nil, fmt.Errorf("not implemented")
 }
 
 func (c *mockClientV3) FetchListeners(
 	ctx context.Context,
 	in *v2.DiscoveryRequest,
 	opts ...grpc.CallOption) (*v2.DiscoveryResponse, error) {
-	return nil, fmt.Errorf("Not implemented")
+	return nil, fmt.Errorf("not implemented")
 }
 
 func (c *mockClientV3) FetchClusters(
 	ctx context.Context,
 	in *v2.DiscoveryRequest,
 	opts ...grpc.CallOption) (*v2.DiscoveryResponse, error) {
-	return nil, fmt.Errorf("Not implemented")
+	return nil, fmt.Errorf("not implemented")
 }
 
 func (c *mockClientV3) FetchRoutes(
 	ctx context.Context,
 	in *v2.DiscoveryRequest,
 	opts ...grpc.CallOption) (*v2.DiscoveryResponse, error) {
-	return nil, fmt.Errorf("Not implemented")
+	return nil, fmt.Errorf("not implemented")
 }
 
 func (c *mockClientV3) FetchEndpoints(
 	ctx context.Context,
 	in *v2.DiscoveryRequest,
 	opts ...grpc.CallOption) (*v2.DiscoveryResponse, error) {
-	return nil, fmt.Errorf("Not implemented")
+	return nil, fmt.Errorf("not implemented")
 }

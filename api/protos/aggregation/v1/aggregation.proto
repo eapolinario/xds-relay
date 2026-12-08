@@ -1,7 +1,7 @@
 syntax = "proto3";
 
 package aggregation;
-option go_package = "aggregation/v1;aggregationv1";
+option go_package = "github.com/envoyproxy/xds-relay/pkg/api/aggregation/v1;aggregationv1";
 
 import "validate/validate.proto";
 
@@ -95,7 +95,7 @@ message MatchPredicate {
   // [#next-free-field: 2]
   message RequestTypeMatch {
     // One or more Envoy request types to match on.
-    // Ex: "type.googleapis.com/envoy.api.v2.Listener"
+    // Ex: "type.googleapis.com/envoy.config.listener.v3.Listener"
     repeated string types = 1 [(validate.rules).repeated.min_items = 1];
   }
 
@@ -141,7 +141,7 @@ message MatchPredicate {
     bool any_match = 4 [(validate.rules).bool.const = true];
 
     // Match on an Envoy request type.
-    // Ex: "type.googleapis.com/envoy.api.v2.Listener"
+    // Ex: "type.googleapis.com/envoy.config.listener.v3.Listener"
     RequestTypeMatch request_type_match = 5;
 
     // Match on a Field in Envoy's request node.

@@ -11,10 +11,10 @@ import (
 //
 // A self-contained usage example looks as follows:
 //
-//    Log.Named("foo-component").With(
-//        "field1", "value1",
-//        "field2", "value2",
-//     ).Error("my error message")
+//	Log.Named("foo-component").With(
+//	    "field1", "value1",
+//	    "field2", "value2",
+//	 ).Error("my error message")
 type Logger interface {
 	// Named adds a sub-scope to the logger.
 	Named(name string) Logger

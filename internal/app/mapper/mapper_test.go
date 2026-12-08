@@ -1,15 +1,16 @@
 package mapper
 
 import (
+	"errors"
 	"fmt"
 
-	v2 "github.com/envoyproxy/go-control-plane/envoy/api/v2"
-	core "github.com/envoyproxy/go-control-plane/envoy/api/v2/core"
+	core "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
+	discovery "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
 	"github.com/envoyproxy/xds-relay/internal/app/transport"
 	"github.com/envoyproxy/xds-relay/internal/pkg/stats"
 	aggregationv1 "github.com/envoyproxy/xds-relay/pkg/api/aggregation/v1"
-	. "github.com/onsi/ginkgo"
-	. "github.com/onsi/ginkgo/extensions/table"
+	. "github.com/onsi/ginkgo/v2"
+
 	. "github.com/onsi/gomega"
 	"google.golang.org/protobuf/types/known/structpb"
 )
@@ -26,10 +27,28 @@ type Struct = structpb.Struct
 type Value = structpb.Value
 type StringValue = structpb.Value_StringValue
 
+type legacyTableEntry struct {
+	Description string
+	Parameters  []interface{}
+}
+
+func describeLegacyTable(description string, body interface{}, entries ...legacyTableEntry) {
+	args := []interface{}{body}
+	for _, entry := range entries {
+		args = append(args, Entry(entry.Description, entry.Parameters...))
+	}
+	DescribeTable(description, args...)
+}
+
 const (
-	clusterTypeURL  = "type.googleapis.com/envoy.api.v2.Cluster"
-	endpointTypeURL = "type.googleapis.com/envoy.api.v2.ClusterLoadAssignment"
-	listenerTypeURL = "type.googleapis.com/envoy.api.v2.Listener"
+	emptyField      = "empty-field"
+	nestedField     = "nested-field"
+	cannotMapError  = "Cannot map the input to a key"
+	emptyExactError = "RequestNodeFragment exact match resulted in an empty fragment"
+	emptyRegexError = "RequestNodeFragment regex match resulted in an empty fragment"
+	clusterTypeURL  = "type.googleapis.com/envoy.config.cluster.v3.Cluster"
+	endpointTypeURL = "type.googleapis.com/envoy.config.endpoint.v3.ClusterLoadAssignment"
+	listenerTypeURL = "type.googleapis.com/envoy.config.listener.v3.Listener"
 	nodeid          = "nodeid"
 	nodecluster     = "cluster"
 	noderegion      = "region"
@@ -41,7 +60,7 @@ const (
 	notMatchRegex   = "notmatchregex"
 )
 
-var positiveTests = []TableEntry{
+var positiveTests = []legacyTableEntry{
 	{
 		Description: "AnyMatch returns StringFragment",
 		Parameters: []interface{}{
@@ -117,7 +136,7 @@ var positiveTests = []TableEntry{
 	{
 		Description: "RequestNodeMatch with empty struct value",
 		Parameters: []interface{}{
-			getRequestNodeMetadataStringMatch([]string{"empty-field"}, getRegexMatch("^$")),
+			getRequestNodeMetadataStringMatch([]string{emptyField}, getRegexMatch("^$")),
 			getResultStringFragment(),
 			clusterTypeURL,
 			stringFragment,
@@ -126,7 +145,7 @@ var positiveTests = []TableEntry{
 	{
 		Description: "RequestNodeMatch with nested level node metadata exact match",
 		Parameters: []interface{}{
-			getRequestNodeMetadataStringMatch([]string{"nested-field", "f2"}, getExactMatch("v2")),
+			getRequestNodeMetadataStringMatch([]string{nestedField, "f2"}, getExactMatch("v2")),
 			getResultStringFragment(),
 			clusterTypeURL,
 			stringFragment,
@@ -135,7 +154,7 @@ var positiveTests = []TableEntry{
 	{
 		Description: "RequestNodeMatch with nested level bool node metadata exact match",
 		Parameters: []interface{}{
-			getRequestNodeMetadataBoolMatch([]string{"nested-field", "nested-bool-field"}, getBoolMatch(false)),
+			getRequestNodeMetadataBoolMatch([]string{nestedField, "nested-bool-field"}, getBoolMatch(false)),
 			getResultStringFragment(),
 			clusterTypeURL,
 			stringFragment,
@@ -171,7 +190,7 @@ var positiveTests = []TableEntry{
 	{
 		Description: "RequestNodeMatch with nested level node metadata regex match",
 		Parameters: []interface{}{
-			getRequestNodeMetadataStringMatch([]string{"nested-field", "f2"}, getRegexMatch(".2")),
+			getRequestNodeMetadataStringMatch([]string{nestedField, "f2"}, getRegexMatch(".2")),
 			getResultStringFragment(),
 			clusterTypeURL,
 			stringFragment,
@@ -441,7 +460,7 @@ var positiveTests = []TableEntry{
 			getAnyMatch(true),
 			getResultRequestNodeMetadataFragment(
 				&aggregationv1.ResultPredicate_NodeMetadataAction{
-					Path:   buildPath([]string{"nested-field", "f2"}),
+					Path:   buildPath([]string{nestedField, "f2"}),
 					Action: getExactAction(),
 				},
 			),
@@ -526,7 +545,7 @@ var positiveTests = []TableEntry{
 			getAnyMatch(true),
 			getResultRequestNodeMetadataFragment(
 				&aggregationv1.ResultPredicate_NodeMetadataAction{
-					Path:   buildPath([]string{"nested-field", "f2"}),
+					Path:   buildPath([]string{nestedField, "f2"}),
 					Action: getRegexAction("v(.)", "version-$1"),
 				},
 			),
@@ -590,7 +609,7 @@ var positiveTests = []TableEntry{
 	},
 }
 
-var multiFragmentPositiveTests = []TableEntry{
+var multiFragmentPositiveTests = []legacyTableEntry{
 	{
 		Description: "both fragments match",
 		Parameters: []interface{}{
@@ -623,7 +642,7 @@ var multiFragmentPositiveTests = []TableEntry{
 	},
 }
 
-var negativeTests = []TableEntry{
+var negativeTests = []legacyTableEntry{
 	{
 		Description: "AnyMatch returns empty String",
 		Parameters: []interface{}{
@@ -691,7 +710,7 @@ var negativeTests = []TableEntry{
 	{
 		Description: "RequestNodeMatch with node metadata two levels does not match",
 		Parameters: []interface{}{
-			getRequestNodeMetadataStringMatch([]string{"nested-field", "f2"}, getExactMatch("v2-notmatch")),
+			getRequestNodeMetadataStringMatch([]string{nestedField, "f2"}, getExactMatch("v2-notmatch")),
 			getResultStringFragment(),
 			getDiscoveryRequest(),
 		},
@@ -755,7 +774,7 @@ var negativeTests = []TableEntry{
 	{
 		Description: "RequestNodeMatch with node metadata two levels regex does not match",
 		Parameters: []interface{}{
-			getRequestNodeMetadataStringMatch([]string{"nested-field", "f2"}, getRegexMatch("mismatch")),
+			getRequestNodeMetadataStringMatch([]string{nestedField, "f2"}, getRegexMatch("mismatch")),
 			getResultStringFragment(),
 			getDiscoveryRequest(),
 		},
@@ -832,11 +851,11 @@ var negativeTests = []TableEntry{
 	{
 		Description: "RequestNodeMatch with exact match request node metadata mismatch - nested level",
 		Parameters: []interface{}{
-			getRequestNodeMetadataStringMatch([]string{"nested-field", "f2"}, getExactMatch("v2")),
+			getRequestNodeMetadataStringMatch([]string{nestedField, "f2"}, getExactMatch("v2")),
 			getResultStringFragment(),
 			getDiscoveryRequestWithNode(getNode(nodeid, nodecluster, noderegion, nodezone, nodesubzone, &Struct{
 				Fields: map[string]*Value{
-					"nested-field": {Kind: &structpb.Value_StructValue{
+					nestedField: {Kind: &structpb.Value_StructValue{
 						StructValue: &Struct{
 							Fields: map[string]*Value{
 								"f2": {Kind: &StringValue{StringValue: "mismatch"}},
@@ -1024,7 +1043,7 @@ var negativeTests = []TableEntry{
 	},
 }
 
-var multiFragmentNegativeTests = []TableEntry{
+var multiFragmentNegativeTests = []legacyTableEntry{
 	{
 		Description: "no fragments match",
 		Parameters: []interface{}{
@@ -1036,7 +1055,7 @@ var multiFragmentNegativeTests = []TableEntry{
 	},
 }
 
-var regexpErrorCases = []TableEntry{
+var regexpErrorCases = []legacyTableEntry{
 	{
 		Description: "Regex compilation failure in Nodefragment should return error",
 		Parameters: []interface{}{
@@ -1053,7 +1072,7 @@ var regexpErrorCases = []TableEntry{
 	},
 }
 
-var regexpErrorCasesMultipleFragments = []TableEntry{
+var regexpErrorCasesMultipleFragments = []legacyTableEntry{
 	{
 		Description: "Regex parse failure in first request predicate",
 		Parameters: []interface{}{
@@ -1101,14 +1120,14 @@ var regexpErrorCasesMultipleFragments = []TableEntry{
 	},
 }
 
-var emptyFragmentErrorCases = []TableEntry{
+var emptyFragmentErrorCases = []legacyTableEntry{
 	{
 		Description: "empty node id in request predicate",
 		Parameters: []interface{}{
 			getRequestNodeIDExactMatch(nodeid),
 			getResultRequestNodeIDFragment(getExactAction()),
 			getDiscoveryRequestWithNode(getNode("", nodecluster, noderegion, nodezone, nodesubzone, nil)),
-			"Cannot map the input to a key",
+			cannotMapError,
 		},
 	},
 	{
@@ -1117,7 +1136,7 @@ var emptyFragmentErrorCases = []TableEntry{
 			getRequestNodeClusterExactMatch(nodecluster),
 			getResultRequestNodeIDFragment(getExactAction()),
 			getDiscoveryRequestWithNode(getNode(nodeid, "", noderegion, nodezone, nodesubzone, nil)),
-			"Cannot map the input to a key",
+			cannotMapError,
 		},
 	},
 	{
@@ -1128,7 +1147,7 @@ var emptyFragmentErrorCases = []TableEntry{
 				RegionAction: getExactAction(),
 			}),
 			getDiscoveryRequestWithNode(getNode(nodeid, nodecluster, "", nodezone, nodesubzone, nil)),
-			"RequestNodeFragment exact match resulted in an empty fragment",
+			emptyExactError,
 		},
 	},
 	{
@@ -1139,7 +1158,7 @@ var emptyFragmentErrorCases = []TableEntry{
 				ZoneAction: getExactAction(),
 			}),
 			getDiscoveryRequestWithNode(getNode(nodeid, nodecluster, noderegion, "", nodesubzone, nil)),
-			"RequestNodeFragment exact match resulted in an empty fragment",
+			emptyExactError,
 		},
 	},
 	{
@@ -1150,7 +1169,7 @@ var emptyFragmentErrorCases = []TableEntry{
 				SubzoneAction: getExactAction(),
 			}),
 			getDiscoveryRequestWithNode(getNode(nodeid, nodecluster, noderegion, nodezone, "", nil)),
-			"RequestNodeFragment exact match resulted in an empty fragment",
+			emptyExactError,
 		},
 	},
 	{
@@ -1159,7 +1178,7 @@ var emptyFragmentErrorCases = []TableEntry{
 			getAnyMatch(true),
 			getResultRequestNodeIDFragment(getExactAction()),
 			getDiscoveryRequestWithNode(getNode("", nodecluster, noderegion, nodezone, nodesubzone, nil)),
-			"RequestNodeFragment exact match resulted in an empty fragment",
+			emptyExactError,
 		},
 	},
 	{
@@ -1168,7 +1187,7 @@ var emptyFragmentErrorCases = []TableEntry{
 			getAnyMatch(true),
 			getResultRequestNodeClusterFragment(getExactAction()),
 			getDiscoveryRequestWithNode(getNode(nodeid, "", noderegion, nodezone, nodesubzone, nil)),
-			"RequestNodeFragment exact match resulted in an empty fragment",
+			emptyExactError,
 		},
 	},
 	{
@@ -1179,7 +1198,7 @@ var emptyFragmentErrorCases = []TableEntry{
 				RegionAction: getExactAction(),
 			}),
 			getDiscoveryRequestWithNode(getNode(nodeid, nodecluster, "", nodezone, nodesubzone, nil)),
-			"RequestNodeFragment exact match resulted in an empty fragment",
+			emptyExactError,
 		},
 	},
 	{
@@ -1190,7 +1209,7 @@ var emptyFragmentErrorCases = []TableEntry{
 				ZoneAction: getExactAction(),
 			}),
 			getDiscoveryRequestWithNode(getNode(nodeid, nodecluster, noderegion, "", nodesubzone, nil)),
-			"RequestNodeFragment exact match resulted in an empty fragment",
+			emptyExactError,
 		},
 	},
 	{
@@ -1201,7 +1220,7 @@ var emptyFragmentErrorCases = []TableEntry{
 				SubzoneAction: getExactAction(),
 			}),
 			getDiscoveryRequestWithNode(getNode(nodeid, nodecluster, noderegion, nodezone, "", nil)),
-			"RequestNodeFragment exact match resulted in an empty fragment",
+			emptyExactError,
 		},
 	},
 	{
@@ -1210,7 +1229,7 @@ var emptyFragmentErrorCases = []TableEntry{
 			getAnyMatch(true),
 			getResultRequestNodeIDFragment(getRegexAction(nodeid, "")),
 			getDiscoveryRequest(),
-			"RequestNodeFragment regex match resulted in an empty fragment",
+			emptyRegexError,
 		},
 	},
 	{
@@ -1219,7 +1238,7 @@ var emptyFragmentErrorCases = []TableEntry{
 			getAnyMatch(true),
 			getResultRequestNodeClusterFragment(getRegexAction(nodecluster, "")),
 			getDiscoveryRequest(),
-			"RequestNodeFragment regex match resulted in an empty fragment",
+			emptyRegexError,
 		},
 	},
 	{
@@ -1230,7 +1249,7 @@ var emptyFragmentErrorCases = []TableEntry{
 				RegionAction: getRegexAction(noderegion, ""),
 			}),
 			getDiscoveryRequest(),
-			"RequestNodeFragment regex match resulted in an empty fragment",
+			emptyRegexError,
 		},
 	},
 	{
@@ -1241,7 +1260,7 @@ var emptyFragmentErrorCases = []TableEntry{
 				ZoneAction: getRegexAction(nodezone, ""),
 			}),
 			getDiscoveryRequest(),
-			"RequestNodeFragment regex match resulted in an empty fragment",
+			emptyRegexError,
 		},
 	},
 	{
@@ -1252,7 +1271,7 @@ var emptyFragmentErrorCases = []TableEntry{
 				SubzoneAction: getRegexAction(nodesubzone, ""),
 			}),
 			getDiscoveryRequest(),
-			"RequestNodeFragment regex match resulted in an empty fragment",
+			emptyRegexError,
 		},
 	},
 	{
@@ -1276,16 +1295,16 @@ var emptyFragmentErrorCases = []TableEntry{
 	{
 		Description: "empty node metadata field",
 		Parameters: []interface{}{
-			getRequestNodeMetadataStringMatch([]string{"empty-field"}, getExactMatch("v2")),
+			getRequestNodeMetadataStringMatch([]string{emptyField}, getExactMatch("v2")),
 			getResultStringFragment(),
 			getDiscoveryRequest(),
-			"Cannot map the input to a key",
+			cannotMapError,
 		},
 	},
 }
 
 var _ = Describe("GetKey", func() {
-	DescribeTable("should be able to return fragment for",
+	describeLegacyTable("should be able to return fragment for",
 		func(match *MatchPredicate, result *ResultPredicate, typeurl string, assert string) {
 			protoConfig := KeyerConfiguration{
 				Fragments: []*Fragment{
@@ -1303,14 +1322,14 @@ var _ = Describe("GetKey", func() {
 			mapper := New(&protoConfig, mockScope)
 			request := getDiscoveryRequest()
 			request.TypeUrl = typeurl
-			key, err := mapper.GetKey(transport.NewRequestV2(request))
+			key, err := mapper.GetKey(transport.NewRequestV3(request))
 			Expect(mockScope.Snapshot().Counters()["mock.mapper.success+"].Value()).To(Equal(int64(1)))
 			Expect(key).To(Equal(assert))
 			Expect(err).Should(BeNil())
 		}, positiveTests...)
 
-	DescribeTable("should be able to return error",
-		func(match *MatchPredicate, result *ResultPredicate, request *v2.DiscoveryRequest) {
+	describeLegacyTable("should be able to return error",
+		func(match *MatchPredicate, result *ResultPredicate, request *discovery.DiscoveryRequest) {
 			protoConfig := KeyerConfiguration{
 				Fragments: []*Fragment{
 					{
@@ -1325,14 +1344,14 @@ var _ = Describe("GetKey", func() {
 			}
 			mockScope := stats.NewMockScope("mock")
 			mapper := New(&protoConfig, mockScope)
-			key, err := mapper.GetKey(transport.NewRequestV2(request))
+			key, err := mapper.GetKey(transport.NewRequestV3(request))
 			Expect(mockScope.Snapshot().Counters()["mock.mapper.error+"].Value()).To(Equal(int64(1)))
 			Expect(key).To(Equal(""))
-			Expect(err).Should(Equal(fmt.Errorf("Cannot map the input to a key")))
+			Expect(err).Should(Equal(errors.New(cannotMapError)))
 		},
 		negativeTests...)
 
-	DescribeTable("should be able to join multiple fragments",
+	describeLegacyTable("should be able to join multiple fragments",
 		func(match1 *MatchPredicate,
 			match2 *MatchPredicate,
 			result1 *ResultPredicate,
@@ -1360,13 +1379,13 @@ var _ = Describe("GetKey", func() {
 			}
 			mapper := New(&protoConfig, stats.NewMockScope(""))
 			req := getDiscoveryRequest()
-			key, err := mapper.GetKey(transport.NewRequestV2(req))
+			key, err := mapper.GetKey(transport.NewRequestV3(req))
 			Expect(expectedKey).To(Equal(key))
 			Expect(err).Should(BeNil())
 		},
 		multiFragmentPositiveTests...)
 
-	DescribeTable("should be able to return error for non matching multiple fragments",
+	describeLegacyTable("should be able to return error for non matching multiple fragments",
 		func(match1 *MatchPredicate, match2 *MatchPredicate, result1 *ResultPredicate, result2 *ResultPredicate) {
 			protoConfig := KeyerConfiguration{
 				Fragments: []*Fragment{
@@ -1390,13 +1409,13 @@ var _ = Describe("GetKey", func() {
 			}
 			mapper := New(&protoConfig, stats.NewMockScope(""))
 			req := getDiscoveryRequest()
-			key, err := mapper.GetKey(transport.NewRequestV2(req))
+			key, err := mapper.GetKey(transport.NewRequestV3(req))
 			Expect(key).To(Equal(""))
-			Expect(err).Should(Equal(fmt.Errorf("Cannot map the input to a key")))
+			Expect(err).Should(Equal(errors.New(cannotMapError)))
 		},
 		multiFragmentNegativeTests...)
 
-	DescribeTable("should be able to return error for regex evaluation failures",
+	describeLegacyTable("should be able to return error for regex evaluation failures",
 		func(match *MatchPredicate, result *ResultPredicate) {
 			protoConfig := KeyerConfiguration{
 				Fragments: []*Fragment{
@@ -1412,13 +1431,13 @@ var _ = Describe("GetKey", func() {
 			}
 			mapper := New(&protoConfig, stats.NewMockScope(""))
 			req := getDiscoveryRequest()
-			key, err := mapper.GetKey(transport.NewRequestV2(req))
+			key, err := mapper.GetKey(transport.NewRequestV3(req))
 			Expect(key).To(Equal(""))
 			Expect(err.Error()).Should(Equal("error parsing regexp: invalid UTF-8: `\xbd\xb2`"))
 		},
 		regexpErrorCases...)
 
-	DescribeTable("should return error for multiple fragments regex failure",
+	describeLegacyTable("should return error for multiple fragments regex failure",
 		func(match1 *MatchPredicate, match2 *MatchPredicate, result1 *ResultPredicate, result2 *ResultPredicate) {
 			protoConfig := KeyerConfiguration{
 				Fragments: []*Fragment{
@@ -1442,14 +1461,14 @@ var _ = Describe("GetKey", func() {
 			}
 			mapper := New(&protoConfig, stats.NewMockScope(""))
 			req := getDiscoveryRequest()
-			key, err := mapper.GetKey(transport.NewRequestV2(req))
+			key, err := mapper.GetKey(transport.NewRequestV3(req))
 			Expect(key).To(Equal(""))
 			Expect(err.Error()).Should(Equal("error parsing regexp: invalid UTF-8: `\xbd\xb2`"))
 		},
 		regexpErrorCasesMultipleFragments...)
 
-	DescribeTable("should return error for empty fragments",
-		func(match *MatchPredicate, result *ResultPredicate, request *v2.DiscoveryRequest, assert string) {
+	describeLegacyTable("should return error for empty fragments",
+		func(match *MatchPredicate, result *ResultPredicate, request *discovery.DiscoveryRequest, assert string) {
 			protoConfig := KeyerConfiguration{
 				Fragments: []*Fragment{
 					{
@@ -1463,9 +1482,9 @@ var _ = Describe("GetKey", func() {
 				},
 			}
 			mapper := New(&protoConfig, stats.NewMockScope(""))
-			key, err := mapper.GetKey(transport.NewRequestV2(request))
+			key, err := mapper.GetKey(transport.NewRequestV3(request))
 			Expect(key).To(Equal(""))
-			Expect(err).Should(Equal(fmt.Errorf(assert)))
+			Expect(err).Should(Equal(fmt.Errorf("%s", assert)))
 		},
 		emptyFragmentErrorCases...)
 
@@ -1473,7 +1492,7 @@ var _ = Describe("GetKey", func() {
 		mapper := New(&KeyerConfiguration{}, stats.NewMockScope(""))
 		request := getDiscoveryRequest()
 		request.TypeUrl = ""
-		key, err := mapper.GetKey(transport.NewRequestV2(request))
+		key, err := mapper.GetKey(transport.NewRequestV3(request))
 		Expect(key).To(Equal(""))
 		Expect(err).Should(Equal(fmt.Errorf("typeURL is empty")))
 	})
@@ -1483,7 +1502,7 @@ var _ = Describe("GetKey", func() {
 		request := getDiscoveryRequest()
 		request.TypeUrl = endpointTypeURL
 		request.ResourceNames = nil
-		key, err := mapper.GetKey(transport.NewRequestV2(request))
+		key, err := mapper.GetKey(transport.NewRequestV3(request))
 		Expect(key).To(Equal(""))
 		Expect(err).Should(Equal(fmt.Errorf("resource names is empty")))
 	})
@@ -1751,11 +1770,11 @@ func getRepeatedResultPredicate3() *ResultPredicate {
 	}
 }
 
-func getResourceNameFragment(element int, action *aggregationv1.ResultPredicate_ResultAction) *ResultPredicate {
+func getResourceNameFragment(element int32, action *aggregationv1.ResultPredicate_ResultAction) *ResultPredicate {
 	return &ResultPredicate{
 		Type: &aggregationv1.ResultPredicate_ResourceNamesFragment_{
 			ResourceNamesFragment: &aggregationv1.ResultPredicate_ResourceNamesFragment{
-				Element: int32(element),
+				Element: element,
 				Action:  action,
 			},
 		},
@@ -1831,12 +1850,12 @@ func getRegexAction(pattern string, replace string) *aggregationv1.ResultPredica
 	}
 }
 
-func getDiscoveryRequest() *v2.DiscoveryRequest {
+func getDiscoveryRequest() *discovery.DiscoveryRequest {
 	return getDiscoveryRequestWithNode(getNode(nodeid, nodecluster, noderegion, nodezone, nodesubzone, getNodeMetatada()))
 }
 
-func getDiscoveryRequestWithNode(node *core.Node) *v2.DiscoveryRequest {
-	return &v2.DiscoveryRequest{
+func getDiscoveryRequestWithNode(node *core.Node) *discovery.DiscoveryRequest {
+	return &discovery.DiscoveryRequest{
 		Node:          node,
 		VersionInfo:   "version",
 		ResourceNames: []string{resource1, resource2},
@@ -1863,7 +1882,7 @@ func getNodeMetatada() *structpb.Struct {
 		Fields: map[string]*Value{
 			"bool-field": {Kind: &structpb.Value_BoolValue{BoolValue: true}},
 			"f1":         {Kind: &StringValue{StringValue: "v1"}},
-			"nested-field": {Kind: &structpb.Value_StructValue{
+			nestedField: {Kind: &structpb.Value_StructValue{
 				StructValue: &Struct{
 					Fields: map[string]*Value{
 						"f2":                {Kind: &StringValue{StringValue: "v2"}},
@@ -1871,7 +1890,7 @@ func getNodeMetatada() *structpb.Struct {
 					},
 				},
 			}},
-			"empty-field": {Kind: &StringValue{StringValue: ""}},
+			emptyField: {Kind: &StringValue{StringValue: ""}},
 		},
 	}
 }

@@ -17,12 +17,12 @@ unit: ## Run all unit tests with coverage report
 	go test -v -cover ./...
 
 .PHONY: integration-tests
-integration-tests:  ## Run integration tests
-	go test -tags integration -v ./integration/
+integration-tests: compile compile-validator-tool  ## Run integration tests
+	go test -mod=readonly -tags integration -count=1 -timeout=2m -v ./integration/
 
 .PHONY: e2e-tests
-e2e-tests: ## Run e2e tests
-	go test -parallel 1 -tags end2end,docker -v ./integration/
+e2e-tests: compile ## Run e2e tests
+	go test -mod=readonly -parallel 1 -tags end2end,docker -count=1 -timeout=3m -v ./integration/
 
 .PHONY: compile-protos
 compile-protos: ## Compile proto files
@@ -34,7 +34,7 @@ compile-validator-tool: setup  ## Compiles configuration validator tool
 
 .PHONY: build-e2e-tests-docker-image
 build-e2e-tests-docker-image: ## Build docker image for use in e2e tests
-	docker build . --file Dockerfile-e2e-tests --tag xds-relay
+	docker build --tag xds-relay-e2e - < Dockerfile-e2e-tests
 
 .PHONY: lint
 lint: ## Run golangci-lint

@@ -1,315 +1,185 @@
-// +build integration
+//go:build integration
 
 package integration
 
 import (
 	"context"
 	"fmt"
-	"os"
-	"strconv"
-	"strings"
-	"sync"
 	"testing"
 	"time"
 
-	"github.com/envoyproxy/xds-relay/internal/pkg/stats"
-	"github.com/uber-go/tally"
-	"google.golang.org/grpc/connectivity"
-
-	gcpcachev2 "github.com/envoyproxy/go-control-plane/pkg/cache/v2"
-	"github.com/envoyproxy/go-control-plane/pkg/resource/v2"
-	gcpserverv2 "github.com/envoyproxy/go-control-plane/pkg/server/v2"
-	gcpserverv3 "github.com/envoyproxy/go-control-plane/pkg/server/v3"
-	gcptest "github.com/envoyproxy/go-control-plane/pkg/test"
-	resourcev2 "github.com/envoyproxy/go-control-plane/pkg/test/resource/v2"
-	gcptestv2 "github.com/envoyproxy/go-control-plane/pkg/test/v2"
-	"github.com/stretchr/testify/assert"
-
-	v2 "github.com/envoyproxy/go-control-plane/envoy/api/v2"
-	corev2 "github.com/envoyproxy/go-control-plane/envoy/api/v2/core"
+	corev3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
+	discoveryv3 "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
+	resourcev3 "github.com/envoyproxy/go-control-plane/pkg/resource/v3"
+	testresourcev3 "github.com/envoyproxy/go-control-plane/pkg/test/resource/v3"
 	"github.com/envoyproxy/xds-relay/internal/app/transport"
 	"github.com/envoyproxy/xds-relay/internal/app/upstream"
 	"github.com/envoyproxy/xds-relay/internal/pkg/log"
+	"github.com/envoyproxy/xds-relay/internal/pkg/stats"
+	"github.com/stretchr/testify/require"
+	"github.com/uber-go/tally/v4"
+	"google.golang.org/grpc/connectivity"
 )
 
-const (
-	nodeID           = "node-id"
-	originServerPort = 19001
-	updates          = 1
-)
+const nodeID = "node-id"
 
 func TestXdsClientGetsIncrementalResponsesFromUpstreamServer(t *testing.T) {
-	updates := 2
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	snapshotsv2, configv2 := createSnapshotCache(updates, log.MockLogger)
-	cb := gcptestv2.Callbacks{Signal: make(chan struct{})}
+	management := startManagementServer(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	t.Cleanup(cancel)
 	scope := stats.NewMockScope("mock")
-	respCh, _, err := setup(ctx, false, log.MockLogger, scope, snapshotsv2, configv2, &cb)
-	if err != nil {
-		assert.Fail(t, "Setup failed: %s", err.Error())
-		return
+	client := newUpstreamClient(t, ctx, management.address, scope)
+	responses, shutdown := client.OpenStream(clusterRequest(), "aggregated_key")
+	t.Cleanup(shutdown)
+
+	initial := waitForClusterRequest(t, ctx, management, "")
+	require.Equal(t, nodeID, initial.GetNode().GetId())
+	require.Empty(t, initial.GetResponseNonce())
+
+	for i := 0; i < 2; i++ {
+		version := fmt.Sprintf("v%d", i)
+		setClusterSnapshot(t, ctx, management, version)
+		response := waitForResponse(t, ctx, responses)
+		require.Equal(t, version, response.GetPayloadVersion())
+		require.NotEmpty(t, response.GetNonce())
+		require.NotEmpty(t, response.GetResources())
+		ack := waitForClusterRequest(t, ctx, management, version)
+		require.Equal(t, response.GetNonce(), ack.GetResponseNonce())
+		require.Nil(t, ack.GetErrorDetail())
 	}
 
-	var wg sync.WaitGroup
-	wg.Add(updates)
-	version := 0
-	go func() {
-		for {
-			if version == 2 {
-				return
-			}
-			select {
-			case r, more := <-respCh:
-				if !more {
-					return
-				}
-				assert.Equal(t, r.GetPayloadVersion(), "v"+strconv.Itoa(version))
-				version++
-				wg.Done()
-			}
-		}
-	}()
-
-	sendResponses(ctx, log.MockLogger, updates, snapshotsv2, configv2)
-	wg.Wait()
-
-	timeoutCtx, timeoutCtxCancel := context.WithTimeout(ctx, 10*time.Second)
-	defer timeoutCtxCancel()
-	select {
-	case <-timeoutCtx.Done():
-		assert.Fail(t, "request count did not match")
-	case <-time.After(1 * time.Second):
-		// There should be one extra waiting request for the watch
-		assert.Equal(t, updates+1, cb.Requests)
-		break
-	}
-
-	verifyConnectivityLevel(t, scope, connectivity.Ready)
+	verifyConnectivityLevel(t, scope, float64(connectivity.Ready))
 }
 
 func TestXdsClientShutdownShouldCloseTheResponseChannel(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	management := startManagementServer(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	t.Cleanup(cancel)
+	client := newUpstreamClient(t, ctx, management.address, stats.NewMockScope("mock"))
+	responses, shutdown := client.OpenStream(clusterRequest(), "aggregated_key")
+	t.Cleanup(shutdown)
 
-	snapshotsv2, configv2 := createSnapshotCache(updates, log.MockLogger)
-	cb := gcptestv2.Callbacks{Signal: make(chan struct{})}
-	respCh, shutdown, err := setup(ctx, false, log.MockLogger, stats.NewMockScope("mock"), snapshotsv2, configv2, &cb)
-	if err != nil {
-		assert.Fail(t, "Setup failed: %s", err.Error())
-		return
-	}
-
-	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		select {
-		case _, more := <-respCh:
-			if !more {
-				wg.Done()
-			}
-		}
-	}()
-
-	sendResponses(ctx, log.MockLogger, updates, snapshotsv2, configv2)
+	waitForClusterRequest(t, ctx, management, "")
+	setClusterSnapshot(t, ctx, management, "v0")
+	require.Equal(t, "v0", waitForResponse(t, ctx, responses).GetPayloadVersion())
 	shutdown()
-	wg.Wait()
+	waitForStreamClose(t, ctx, responses)
 }
 
 func TestServerShutdownShouldCloseResponseChannel(t *testing.T) {
-	serverCtx, cancel := context.WithCancel(context.Background())
-
-	snapshotsv2, configv2 := createSnapshotCache(updates, log.MockLogger)
-	cb := gcptestv2.Callbacks{Signal: make(chan struct{})}
+	management := startManagementServer(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	t.Cleanup(cancel)
 	scope := stats.NewMockScope("mock")
-	respCh, _, err := setup(serverCtx, true, log.MockLogger, scope, snapshotsv2, configv2, &cb)
-	if err != nil {
-		assert.Fail(t, "Setup failed: %s", err.Error())
-		cancel()
-		return
-	}
+	client := newUpstreamClient(t, ctx, management.address, scope)
+	responses, shutdown := client.OpenStream(clusterRequest(), "aggregated_key")
+	t.Cleanup(shutdown)
 
-	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		for {
-			select {
-			case _, more := <-respCh:
-				if !more {
-					wg.Done()
-					return
-				}
-			}
-		}
-	}()
-
-	sendResponses(serverCtx, log.MockLogger, updates, snapshotsv2, configv2)
+	waitForClusterRequest(t, ctx, management, "")
+	verifyConnectivityLevel(t, scope, float64(connectivity.Ready))
+	management.stop(t)
 	cancel()
-	wg.Wait()
-	verifyConnectivityLevel(t, scope, connectivity.TransientFailure)
+	waitForStreamClose(t, context.Background(), responses)
+	verifyConnectivityLevel(t, scope, 100)
 }
 
 func TestClientContextCancellationShouldCloseAllResponseChannels(t *testing.T) {
-	serverCtx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	snapshotsv2, configv2 := createSnapshotCache(updates, log.MockLogger)
-	cb := gcptestv2.Callbacks{Signal: make(chan struct{})}
+	management := startManagementServer(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	t.Cleanup(cancel)
 	scope := stats.NewMockScope("mock")
-	_, _, err := setup(serverCtx, false, log.MockLogger, scope, snapshotsv2, configv2, &cb)
-	if err != nil {
-		assert.Fail(t, "Setup failed: %s", err.Error())
-		return
-	}
+	client := newUpstreamClient(t, ctx, management.address, scope)
+	first, shutdownFirst := client.OpenStream(clusterRequest(), "first")
+	second, shutdownSecond := client.OpenStream(clusterRequest(), "second")
+	t.Cleanup(shutdownFirst)
+	t.Cleanup(shutdownSecond)
 
-	clientCtx, clientCancel := context.WithCancel(context.Background())
-	client, err := upstream.New(
-		clientCtx,
-		strings.Join([]string{"127.0.0.1", strconv.Itoa(originServerPort)}, ":"),
-		upstream.CallOptions{SendTimeout: time.Minute},
-		log.MockLogger,
-		stats.NewMockScope("mock"),
-	)
-	respCh1, _ := client.OpenStream(transport.NewRequestV2(&v2.DiscoveryRequest{
-		TypeUrl: resource.ClusterType,
-		Node: &corev2.Node{
-			Id: nodeID,
-		},
-	}), "aggregated_key")
-	respCh2, _ := client.OpenStream(transport.NewRequestV2(&v2.DiscoveryRequest{
-		TypeUrl: resource.ClusterType,
-		Node: &corev2.Node{
-			Id: nodeID,
-		},
-	}), "aggregated_key")
-
-	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() {
-		select {
-		case _, more := <-respCh1:
-			if !more {
-				wg.Done()
-				break
-			}
-		}
-
-		select {
-		case _, more := <-respCh2:
-			if !more {
-				wg.Done()
-				break
-			}
-		}
-	}()
-
-	sendResponses(serverCtx, log.MockLogger, updates, snapshotsv2, configv2)
-	clientCancel()
-	wg.Wait()
-
-	verifyConnectivityLevel(t, scope, connectivity.Idle)
+	waitForClusterRequest(t, ctx, management, "")
+	waitForClusterRequest(t, ctx, management, "")
+	setClusterSnapshot(t, ctx, management, "v0")
+	require.Equal(t, "v0", waitForResponse(t, ctx, first).GetPayloadVersion())
+	require.Equal(t, "v0", waitForResponse(t, ctx, second).GetPayloadVersion())
+	cancel()
+	waitForStreamClose(t, context.Background(), first)
+	waitForStreamClose(t, context.Background(), second)
+	verifyConnectivityLevel(t, scope, 100)
 }
 
-func setup(
-	ctx context.Context,
-	useServerCtx bool,
-	logger log.Logger,
-	scope tally.Scope,
-	snapshotv2 resourcev2.TestSnapshot,
-	configv2 gcpcachev2.SnapshotCache,
-	cb *gcptestv2.Callbacks,
-) (<-chan transport.Response, func(), error) {
-	srv2 := gcpserverv2.NewServer(ctx, configv2, cb)
-	srv3 := gcpserverv3.NewServer(ctx, nil, nil)
-
-	// Start the origin server
-	go gcptest.RunManagementServer(ctx, srv2, srv3, originServerPort)
-
-	xdsrelayCtx := context.Background()
-	if useServerCtx {
-		xdsrelayCtx = ctx
-	}
-	client, err := upstream.New(
-		xdsrelayCtx,
-		strings.Join([]string{"127.0.0.1", strconv.Itoa(originServerPort)}, ":"),
-		upstream.CallOptions{SendTimeout: time.Minute},
-		logger,
-		scope,
-	)
-	if err != nil {
-		logger.Error(ctx, "NewClient failed %s", err.Error())
-		return nil, nil, err
-	}
-
-	respCh, shutdown := client.OpenStream(transport.NewRequestV2(&v2.DiscoveryRequest{
-		TypeUrl: resource.ClusterType,
-		Node: &corev2.Node{
-			Id: nodeID,
-		},
-	}), "aggregated_key")
-
-	select {
-	case <-cb.Signal:
-		break
-	case <-time.After(10 * time.Second):
-		logger.Error(ctx, "timeout waiting for the first request")
-		return nil, nil, fmt.Errorf("timeout waiting for the first request")
-	}
-
-	return respCh, shutdown, nil
+func newUpstreamClient(t *testing.T, ctx context.Context, address string, scope tally.Scope) upstream.Client {
+	t.Helper()
+	client, err := upstream.New(ctx, address, upstream.CallOptions{SendTimeout: time.Second}, log.MockLogger, scope)
+	require.NoError(t, err)
+	return client
 }
 
-func sendResponses(
-	ctx context.Context,
-	logger log.Logger,
-	updates int,
-	snapshot resourcev2.TestSnapshot,
-	cache gcpcachev2.SnapshotCache,
-) {
-	for i := 0; i < updates; i++ {
-		snapshot.Version = fmt.Sprintf("v%d", i)
-		newSnapshot := snapshot.Generate()
-		if err := newSnapshot.Consistent(); err != nil {
-			logger.Error(ctx, "snapshot inconsistency: %+v\n", newSnapshot)
-		}
-		err := cache.SetSnapshot(nodeID, newSnapshot)
-		if err != nil {
-			logger.Error(ctx, "snapshot error %q for %+v\n", err, newSnapshot)
-			os.Exit(1)
-		}
-	}
+func clusterRequest() transport.Request {
+	return transport.NewRequestV3(&discoveryv3.DiscoveryRequest{
+		TypeUrl: resourcev3.ClusterType,
+		Node:    &corev3.Node{Id: nodeID},
+	})
 }
 
-func createSnapshotCache(updates int, logger log.Logger) (resourcev2.TestSnapshot, gcpcachev2.SnapshotCache) {
-	return resourcev2.TestSnapshot{
+func setClusterSnapshot(t *testing.T, ctx context.Context, management *managementServer, version string) {
+	t.Helper()
+	snapshot := (&testresourcev3.TestSnapshot{
 		Xds:          "xds",
+		Version:      version,
 		UpstreamPort: 18080,
 		BasePort:     9000,
-		NumClusters:  updates,
-	}, gcpcachev2.NewSnapshotCache(false, gcpcachev2.IDHash{}, gcpLogger{logger: logger})
+		NumClusters:  2,
+	}).Generate()
+	require.NoError(t, snapshot.Consistent())
+	require.NoError(t, management.cache.SetSnapshot(ctx, nodeID, snapshot))
 }
 
-func getConnectivityGauge(scope tally.TestScope, gauge chan float64) {
-	gaugeName := "mock.upstream.connected+"
+func waitForClusterRequest(
+	t *testing.T, ctx context.Context, management *managementServer, version string,
+) *discoveryv3.DiscoveryRequest {
+	t.Helper()
 	for {
-		gauges := scope.Snapshot().Gauges()
-		if len(gauges) == 1 && gauges[gaugeName] != nil {
-			gauge <- gauges[gaugeName].Value()
+		select {
+		case request := <-management.requests:
+			if request.GetTypeUrl() == resourcev3.ClusterType && request.GetVersionInfo() == version {
+				return request
+			}
+		case <-ctx.Done():
+			t.Fatalf("waiting for cluster request version %q: %v", version, ctx.Err())
 		}
 	}
 }
 
-func verifyConnectivityLevel(t *testing.T, scope tally.TestScope, expected connectivity.State) {
-	currentConnectivityLevel := make(chan float64, 1)
-	go getConnectivityGauge(scope, currentConnectivityLevel)
+func waitForResponse(t *testing.T, ctx context.Context, responses <-chan transport.Response) transport.Response {
+	t.Helper()
 	select {
-	case <-time.After(500 * time.Millisecond):
-		assert.Fail(t, "Timeout waiting for gauge to report ready connectivity")
-		return
-	case c := <-currentConnectivityLevel:
-		if c == float64(expected) {
-			return
+	case response, ok := <-responses:
+		require.True(t, ok, "upstream response channel closed")
+		return response
+	case <-ctx.Done():
+		t.Fatalf("waiting for upstream response: %v", ctx.Err())
+		return nil
+	}
+}
+
+func waitForStreamClose(t *testing.T, parent context.Context, responses <-chan transport.Response) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(parent, 5*time.Second)
+	defer cancel()
+	for {
+		select {
+		case _, ok := <-responses:
+			if !ok {
+				return
+			}
+		case <-ctx.Done():
+			t.Fatalf("waiting for upstream stream to close: %v", ctx.Err())
 		}
 	}
+}
+
+func verifyConnectivityLevel(t *testing.T, scope tally.TestScope, expected float64) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		gauge := scope.Snapshot().Gauges()["mock.upstream.connected+"]
+		return gauge != nil && gauge.Value() == expected
+	}, 5*time.Second, 10*time.Millisecond, "connectivity gauge did not reach %v", expected)
 }

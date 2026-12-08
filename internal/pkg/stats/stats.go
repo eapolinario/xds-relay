@@ -8,8 +8,8 @@ import (
 	"io"
 	"time"
 
-	"github.com/cactus/go-statsd-client/statsd"
-	"github.com/uber-go/tally"
+	"github.com/cactus/go-statsd-client/v5/statsd"
+	"github.com/uber-go/tally/v4"
 )
 
 // Config holds the configuration options for stats reporting.

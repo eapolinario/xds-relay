@@ -6,6 +6,7 @@ import (
 	v3 "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
 	"github.com/envoyproxy/xds-relay/internal/pkg/log"
 	"google.golang.org/grpc"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
@@ -27,7 +28,7 @@ func NewStreamV3(clientStream grpc.ClientStream, req Request, l log.Logger) Stre
 }
 
 func (s *streamv3) SendMsg(version string, nonce string, metadata string) error {
-	msg := s.initialRequest.GetRaw().V3
+	msg := proto.Clone(s.initialRequest.GetRaw().V3).(*v3.DiscoveryRequest)
 	msg.VersionInfo = version
 	msg.ErrorDetail = nil
 	msg.ResponseNonce = nonce

@@ -6,12 +6,12 @@ import (
 
 	gcpv3 "github.com/envoyproxy/go-control-plane/pkg/cache/v3"
 	"github.com/envoyproxy/xds-relay/internal/app/metrics"
-	"github.com/uber-go/tally"
+	"github.com/uber-go/tally/v4"
 )
 
 var _ Watch = &watchV3{}
 
-// WatchV2 is the transport object that takes care of send responses to the xds clients
+// watchV3 sends responses to xDS clients.
 type watchV3 struct {
 	out    chan gcpv3.Response
 	mu     sync.RWMutex
@@ -20,7 +20,7 @@ type watchV3 struct {
 	scope tally.Scope
 }
 
-// newWatchV2 creates a new watch object
+// newWatchV3 creates a new watch object.
 func newWatchV3(scope tally.Scope) Watch {
 	return &watchV3{
 		out:   make(chan gcpv3.Response, 1),
@@ -36,7 +36,7 @@ func (w *watchV3) Close() {
 	close(w.out)
 }
 
-// GetChannelV2 gets the v2 channel used for communication with the xds client
+// GetChannel gets the v3 channel used for communication with the xDS client.
 func (w *watchV3) GetChannel() *ChannelVersion {
 	return &ChannelVersion{V3: w.out}
 }

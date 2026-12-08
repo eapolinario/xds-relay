@@ -1,5 +1,5 @@
-FROM envoyproxy/envoy:v1.14.4 AS envoyproxy
-FROM golang:1.14.6
+FROM envoyproxy/envoy:v1.40.2 AS envoyproxy
+FROM golang:1.27.4
 
 WORKDIR /xds-relay
 

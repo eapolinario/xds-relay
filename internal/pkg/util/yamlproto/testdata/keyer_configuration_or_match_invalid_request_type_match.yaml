@@ -5,6 +5,6 @@ fragments:
           rules:
             - request_type_match:
                 types:
-                  - type.googleapis.com/envoy.api.v2.Endpoint
+                  - type.googleapis.com/envoy.config.endpoint.v3.ClusterLoadAssignment
       result:
         string_fragment: "abc"

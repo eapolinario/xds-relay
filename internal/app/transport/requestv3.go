@@ -2,21 +2,21 @@ package transport
 
 import (
 	discoveryv3 "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
-	structpb "github.com/golang/protobuf/ptypes/struct"
-	"github.com/uber-go/tally"
+	"github.com/uber-go/tally/v4"
 	status "google.golang.org/genproto/googleapis/rpc/status"
+	"google.golang.org/protobuf/types/known/structpb"
 )
 
 var _ Request = &RequestV3{}
 
-// NewRequestV3 creates a Request objects which wraps v2.DiscoveryRequest
+// NewRequestV3 wraps a v3 DiscoveryRequest.
 func NewRequestV3(r *discoveryv3.DiscoveryRequest) *RequestV3 {
 	return &RequestV3{
 		r: r,
 	}
 }
 
-// RequestV3 is the v2.DiscoveryRequest impl of Request
+// RequestV3 is the v3 DiscoveryRequest implementation of Request.
 type RequestV3 struct {
 	r *discoveryv3.DiscoveryRequest
 }

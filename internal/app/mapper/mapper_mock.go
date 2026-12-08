@@ -1,7 +1,7 @@
 package mapper
 
 import (
-	"io/ioutil"
+	"os"
 	"testing"
 
 	"github.com/envoyproxy/xds-relay/internal/pkg/stats"
@@ -16,7 +16,7 @@ func NewMock(t *testing.T) Mapper {
 }
 
 func NewMockMapper(t *testing.T) Mapper {
-	bytes, err := ioutil.ReadFile("testdata/aggregation_rules.yaml") // key on request type
+	bytes, err := os.ReadFile("testdata/aggregation_rules.yaml") // key on request type
 	assert.NoError(t, err)
 
 	var config aggregationv1.KeyerConfiguration

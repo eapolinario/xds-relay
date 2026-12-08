@@ -1,6 +1,21 @@
 # xds-relay
 Caching, aggregation, and relaying for xDS compliant clients and origin servers
 
+The relay supports state-of-the-world xDS v3 only; v2, delta xDS, and fetch
+are not supported. This is a compatibility break: the current
+`go-control-plane` release no longer includes the v2 server/cache APIs, so
+upgrading it while retaining v2 service support would require keeping the old
+dependency line or writing a separate v2 server adapter.
+
+Before upgrading a deployment, move Envoy clients and management-server
+configuration to xDS v3. For example, use the v3 resource URLs
+`type.googleapis.com/envoy.config.cluster.v3.Cluster` and
+`type.googleapis.com/envoy.config.listener.v3.Listener`, and set the Envoy
+bootstrap's resource and transport API versions to `V3`. Delta xDS and REST
+fetch are also not relay-supported; use state-of-the-world streaming services.
+With the updated Envoy API, admin cache dumps may include the additional null
+`ListenerSpecifier` field on listener resources.
+
 ## Contact
 
 * [Slack](https://envoyproxy.slack.com/): Slack, to get invited go [here](https://envoyslack.cncf.io).
@@ -11,6 +26,51 @@ Caching, aggregation, and relaying for xDS compliant clients and origin servers
 To get started:
 
 * [Contributing guide](CONTRIBUTING.md)
+
+### Development environment
+
+Run `nix develop` to enter the Go development shell. The committed `flake.lock`
+and nixpkgs revisions pin Go, make, protobuf, lint, formatting, and shell-checking
+tools. Nix must have the `nix-command` and `flakes` features enabled.
+
+If you use direnv with nix-direnv, `direnv allow` optionally loads the same shell.
+This is a development environment, not a sandboxed Nix build of the application;
+Go downloads modules using the committed `go.mod` and `go.sum`.
+Run `make unit` and `make compile` inside the shell. `make compile-protos`
+uses the shell's `protoc` and installs the pinned Go generators into `bin/`.
+
+Run `make integration-tests` to build the CLI tools and test configuration,
+upstream discovery, and shutdown. For the Envoy end-to-end test, Docker must
+be available; populate the Go module cache and create the `bin/` mountpoint
+first, then run:
+
+```sh
+go mod download
+make build-e2e-tests-docker-image
+make setup
+docker run --rm --network none \
+  --mount type=bind,src="$PWD",dst=/xds-relay,readonly \
+  --mount type=bind,src="$(go env GOMODCACHE)",dst=/go/pkg/mod,readonly \
+  --tmpfs /xds-relay/bin:exec,mode=0755 \
+  -e GOPROXY=off -e GOSUMDB=off -e GOTOOLCHAIN=local \
+  -e GOFLAGS="-buildvcs=false -race" \
+  xds-relay-e2e make e2e-tests
+```
+
+The isolated tests exercise v3 discovery, cache fanout, traffic through Envoy,
+and admin readiness and shutdown; v2 discovery is rejected. A two-Envoy
+resilience scenario uses identical resource names under separate node keys,
+changes one backend, restarts an Envoy entirely from cache during a management
+server outage, then verifies automatic recovery, resource removal/re-addition,
+and downstream reconnects. The other Envoy's traffic is checked continuously
+for failures or cross-node leakage throughout the scenario.
+
+A fleet scenario runs **three relay processes and six Envoy processes**, with
+priority-based relay failover. It crashes two relays in succession, including
+one during a management-server outage, checks migration onto the surviving
+relay and cached discovery, then cold-starts the failed relays and verifies
+fleet-wide convergence after resource removal and re-addition. Background
+traffic for the unaffected group must remain correct throughout.
 
 ## Example
 

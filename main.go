@@ -1,8 +1,8 @@
 package main
 
 import (
-	"io/ioutil"
 	"log"
+	"os"
 
 	"github.com/envoyproxy/xds-relay/internal/app/server"
 	"github.com/envoyproxy/xds-relay/internal/pkg/util/yamlproto"
@@ -20,7 +20,7 @@ var (
 	bootstrapCmd = &cobra.Command{
 		Use: "xds-relay",
 		Run: func(cmd *cobra.Command, args []string) {
-			bootstrapConfigFileContent, err := ioutil.ReadFile(bootstrapConfigFile)
+			bootstrapConfigFileContent, err := os.ReadFile(bootstrapConfigFile)
 			if err != nil {
 				log.Fatal("failed to read bootstrap config file: ", err)
 			}
@@ -30,7 +30,7 @@ var (
 				log.Fatal("failed to translate bootstrap config: ", err)
 			}
 
-			aggregationRulesFileContent, err := ioutil.ReadFile(aggregationRulesConfigFile)
+			aggregationRulesFileContent, err := os.ReadFile(aggregationRulesConfigFile)
 			if err != nil {
 				log.Fatal("failed to read aggregation rules file: ", err)
 			}
