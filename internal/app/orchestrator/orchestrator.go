@@ -162,7 +162,7 @@ func (o *orchestrator) CreateWatch(req transport.Request) (transport.Watch, func
 		// If we fail to register the watch, we need to kill this stream by
 		// closing the response channel.
 		o.logger.With("error", err).With("aggregated_key", aggregatedKey).With(
-			"request", req.GetRaw().V2).Error(ctx, "failed to add watch")
+			"request", req.GetRaw().V3).Error(ctx, "failed to add watch")
 		metrics.OrchestratorWatchErrorsSubscope(o.scope, aggregatedKey).Counter(metrics.ErrorRegisterWatch).Inc(1)
 		return o.downstreamResponseMap.delete(req), nil
 	}

@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	v2 "github.com/envoyproxy/go-control-plane/envoy/api/v2"
 	clusterv3 "github.com/envoyproxy/go-control-plane/envoy/config/cluster/v3"
 	endpointv3 "github.com/envoyproxy/go-control-plane/envoy/config/endpoint/v3"
 	listenerv3 "github.com/envoyproxy/go-control-plane/envoy/config/listener/v3"
@@ -23,9 +22,6 @@ import (
 
 	any "google.golang.org/protobuf/types/known/anypb"
 
-	envoy_api_v2_auth "github.com/envoyproxy/go-control-plane/envoy/api/v2/auth"
-	envoy_service_discovery_v2 "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v2"
-	resource2 "github.com/envoyproxy/go-control-plane/pkg/resource/v2"
 	resource3 "github.com/envoyproxy/go-control-plane/pkg/resource/v3"
 )
 
@@ -57,23 +53,7 @@ func edsDumpHandler(o *orchestrator.Orchestrator) http.HandlerFunc {
 			Version:   resp.Resp.GetPayloadVersion(),
 			Endpoints: make([]string, 0),
 		}
-		if versionedResponse.V2 != nil {
-			r2 := marshalResources(versionedResponse.V2.Resources)
-			for _, r := range r2.Endpoints {
-				endpoint, _ := r.(*v2.ClusterLoadAssignment)
-				if endpoint == nil {
-					continue
-				}
-				for _, e := range endpoint.Endpoints {
-					for _, lbe := range e.LbEndpoints {
-						if lbe.GetEndpoint() == nil {
-							continue
-						}
-						m.Endpoints = append(m.Endpoints, lbe.GetEndpoint().Address.GetSocketAddress().Address)
-					}
-				}
-			}
-		} else if versionedResponse.V3 != nil {
+		if versionedResponse.V3 != nil {
 			r3 := marshalResources(versionedResponse.V3.Resources)
 			for _, r := range r3.Endpoints {
 				endpoint, _ := r.(*endpointv3.ClusterLoadAssignment)
@@ -301,11 +281,7 @@ func resourceToPayload(key string, resource cache.Resource, isVerbose bool) []ma
 	var marshallableResources []marshallableResource
 	var requests []types.Resource
 	resource.Requests.ForEach(func(request transport.Request) {
-		if request.GetRaw().V2 != nil {
-			requests = append(requests, request.GetRaw().V2)
-		} else {
-			requests = append(requests, request.GetRaw().V3)
-		}
+		requests = append(requests, request.GetRaw().V3)
 	})
 	marshallableResource := marshallableResource{
 		Key:            key,
@@ -343,18 +319,6 @@ type xDSResources struct {
 
 func marshalDiscoveryResponse(r transport.Response) *marshalledDiscoveryResponse {
 	if r != nil {
-		if r.Get().V2 != nil {
-			resp := r.Get().V2
-			marshalledResp := marshalledDiscoveryResponse{
-				VersionInfo:  resp.VersionInfo,
-				Canary:       resp.Canary,
-				TypeURL:      resp.TypeUrl,
-				Resources:    marshalResources(resp.Resources),
-				Nonce:        resp.Nonce,
-				ControlPlane: resp.ControlPlane,
-			}
-			return &marshalledResp
-		}
 		resp := r.Get().V3
 		marshalledResp := marshalledDiscoveryResponse{
 			VersionInfo:  resp.VersionInfo,
@@ -373,54 +337,6 @@ func marshalResources(Resources []*any.Any) *xDSResources {
 	var marshalledResources xDSResources
 	for _, resource := range Resources {
 		switch resource.TypeUrl {
-		case resource2.EndpointType:
-			e := &v2.ClusterLoadAssignment{}
-			err := resource.UnmarshalTo(e)
-			if err == nil {
-				marshalledResources.Endpoints = append(marshalledResources.Endpoints, e)
-			} else {
-				marshalledResources.Unmarshalled = append(marshalledResources.Unmarshalled, resource)
-			}
-		case resource2.ClusterType:
-			c := &v2.Cluster{}
-			err := resource.UnmarshalTo(c)
-			if err == nil {
-				marshalledResources.Clusters = append(marshalledResources.Clusters, c)
-			} else {
-				marshalledResources.Unmarshalled = append(marshalledResources.Unmarshalled, resource)
-			}
-		case resource2.RouteType:
-			r := &v2.RouteConfiguration{}
-			err := resource.UnmarshalTo(r)
-			if err == nil {
-				marshalledResources.Routes = append(marshalledResources.Routes, r)
-			} else {
-				marshalledResources.Unmarshalled = append(marshalledResources.Unmarshalled, resource)
-			}
-		case resource2.ListenerType:
-			l := &v2.Listener{}
-			err := resource.UnmarshalTo(l)
-			if err == nil {
-				marshalledResources.Listeners = append(marshalledResources.Listeners, l)
-			} else {
-				marshalledResources.Unmarshalled = append(marshalledResources.Unmarshalled, resource)
-			}
-		case resource2.SecretType:
-			s := &envoy_api_v2_auth.Secret{}
-			err := resource.UnmarshalTo(s)
-			if err == nil {
-				marshalledResources.Secrets = append(marshalledResources.Secrets, s)
-			} else {
-				marshalledResources.Unmarshalled = append(marshalledResources.Unmarshalled, resource)
-			}
-		case resource2.RuntimeType:
-			r := &envoy_service_discovery_v2.Runtime{}
-			err := resource.UnmarshalTo(r)
-			if err == nil {
-				marshalledResources.Runtimes = append(marshalledResources.Runtimes, r)
-			} else {
-				marshalledResources.Unmarshalled = append(marshalledResources.Unmarshalled, resource)
-			}
 		case resource3.EndpointType:
 			e := &endpointv3.ClusterLoadAssignment{}
 			err := resource.UnmarshalTo(e)
