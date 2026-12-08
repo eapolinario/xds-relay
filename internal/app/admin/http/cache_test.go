@@ -9,18 +9,15 @@ import (
 	"testing"
 	"time"
 
-	v2 "github.com/envoyproxy/go-control-plane/envoy/api/v2"
-	corev2 "github.com/envoyproxy/go-control-plane/envoy/api/v2/core"
-	endpoint "github.com/envoyproxy/go-control-plane/envoy/api/v2/endpoint"
 	clusterv3 "github.com/envoyproxy/go-control-plane/envoy/config/cluster/v3"
 	corev3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	envoy_config_core_v3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	endpointv3 "github.com/envoyproxy/go-control-plane/envoy/config/endpoint/v3"
 	listenerv3 "github.com/envoyproxy/go-control-plane/envoy/config/listener/v3"
 	discoveryv3 "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
-	gcp "github.com/envoyproxy/go-control-plane/pkg/cache/v2"
+
 	gcpv3 "github.com/envoyproxy/go-control-plane/pkg/cache/v3"
-	resourcev2 "github.com/envoyproxy/go-control-plane/pkg/resource/v2"
+
 	resourcev3 "github.com/envoyproxy/go-control-plane/pkg/resource/v3"
 	"github.com/envoyproxy/xds-relay/internal/app/mapper"
 	"github.com/envoyproxy/xds-relay/internal/app/orchestrator"
@@ -263,9 +260,9 @@ func TestAdminServer_KeyDumpHandler(t *testing.T) {
 func TestAdminServer_CacheDumpHandler(t *testing.T) {
 	ctx := context.Background()
 	mapper := mapper.NewMock(t)
-	upstreamResponseChannel := make(chan *v2.DiscoveryResponse)
+	upstreamResponseChannel := make(chan *discoveryv3.DiscoveryResponse)
 	mockScope := tally.NewTestScope("mock_orchestrator", make(map[string]string))
-	client := upstream.NewMock(
+	client := upstream.NewMockV3(
 		ctx,
 		upstream.CallOptions{
 			SendTimeout:   time.Second,
@@ -282,31 +279,31 @@ func TestAdminServer_CacheDumpHandler(t *testing.T) {
 	orchestrator := orchestrator.NewMock(t, mapper, client, mockScope)
 	assert.NotNil(t, orchestrator)
 
-	reqNode := corev2.Node{
+	reqNode := corev3.Node{
 		Id:      "test-1",
 		Cluster: "test-prod",
 	}
-	gcpReq := gcp.Request{
-		TypeUrl: "type.googleapis.com/envoy.api.v2.Listener",
+	gcpReq := gcpv3.Request{
+		TypeUrl: resourcev3.ListenerType,
 		Node:    &reqNode,
 	}
-	respChannel, cancelWatch := orchestrator.CreateWatch(transport.NewRequestV2(&gcpReq))
+	respChannel, cancelWatch := orchestrator.CreateWatch(transport.NewRequestV3(&gcpReq))
 	assert.NotNil(t, respChannel)
 
-	listener := &v2.Listener{
+	listener := &listenerv3.Listener{
 		Name: "lds resource",
 	}
 	listenerAny, err := any.New(listener)
 	assert.NoError(t, err)
-	resp := v2.DiscoveryResponse{
+	resp := discoveryv3.DiscoveryResponse{
 		VersionInfo: "1",
-		TypeUrl:     "type.googleapis.com/envoy.api.v2.Listener",
+		TypeUrl:     resourcev3.ListenerType,
 		Resources: []*any.Any{
 			listenerAny,
 		},
 	}
 	upstreamResponseChannel <- &resp
-	gotResponse := <-respChannel.GetChannel().V2
+	gotResponse := <-respChannel.GetChannel().V3
 	gotDiscoveryResponse, err := gotResponse.GetDiscoveryResponse()
 	assert.NoError(t, err)
 	assert.Equal(t, &resp, gotDiscoveryResponse)
@@ -324,7 +321,7 @@ func TestAdminServer_CacheDumpHandler(t *testing.T) {
 	err = json.Unmarshal(rr.Body.Bytes(), &actualResponse)
 	assert.NoError(t, err)
 
-	filecontentsLds, err := os.ReadFile("testdata/entire_cachev2_lds.json")
+	filecontentsLds, err := os.ReadFile("testdata/entire_cachev3_lds.json")
 	assert.NoError(t, err)
 	var expectedLdsResponse map[string]interface{}
 	err = json.Unmarshal(filecontentsLds, &expectedLdsResponse)
@@ -376,10 +373,10 @@ func testAdminServerCacheDumpHelper(t *testing.T, isVerbose bool, urls []string)
 		t.Run(url, func(t *testing.T) {
 			ctx := context.Background()
 			mapper := mapper.NewMock(t)
-			upstreamResponseChannelLDS := make(chan *v2.DiscoveryResponse)
-			upstreamResponseChannelCDS := make(chan *v2.DiscoveryResponse)
+			upstreamResponseChannelLDS := make(chan *discoveryv3.DiscoveryResponse)
+			upstreamResponseChannelCDS := make(chan *discoveryv3.DiscoveryResponse)
 			mockScope := tally.NewTestScope("mock_orchestrator", make(map[string]string))
-			client := upstream.NewMock(
+			client := upstream.NewMockV3(
 				ctx,
 				upstream.CallOptions{
 					SendTimeout:   time.Second,
@@ -396,60 +393,60 @@ func testAdminServerCacheDumpHelper(t *testing.T, isVerbose bool, urls []string)
 			orchestrator := orchestrator.NewMock(t, mapper, client, mockScope)
 			assert.NotNil(t, orchestrator)
 
-			req1Node := corev2.Node{
+			req1Node := corev3.Node{
 				Id:      "test-1",
 				Cluster: "test-prod",
 			}
-			gcpReq1 := gcp.Request{
-				TypeUrl: resourcev2.ListenerType,
+			gcpReq1 := gcpv3.Request{
+				TypeUrl: resourcev3.ListenerType,
 				Node:    &req1Node,
 			}
-			ldsRespChannel, cancelLDSWatch := orchestrator.CreateWatch(transport.NewRequestV2(&gcpReq1))
+			ldsRespChannel, cancelLDSWatch := orchestrator.CreateWatch(transport.NewRequestV3(&gcpReq1))
 			assert.NotNil(t, ldsRespChannel)
 
-			req2Node := corev2.Node{
+			req2Node := corev3.Node{
 				Id:      "test-2",
 				Cluster: "test-prod",
 			}
-			gcpReq2 := gcp.Request{
-				TypeUrl: resourcev2.ClusterType,
+			gcpReq2 := gcpv3.Request{
+				TypeUrl: resourcev3.ClusterType,
 				Node:    &req2Node,
 			}
-			cdsRespChannel, cancelCDSWatch := orchestrator.CreateWatch(transport.NewRequestV2(&gcpReq2))
+			cdsRespChannel, cancelCDSWatch := orchestrator.CreateWatch(transport.NewRequestV3(&gcpReq2))
 			assert.NotNil(t, cdsRespChannel)
 
-			listener := &v2.Listener{
+			listener := &listenerv3.Listener{
 				Name: "lds resource",
 			}
 			listenerAny, err := any.New(listener)
 			assert.NoError(t, err)
-			resp := v2.DiscoveryResponse{
+			resp := discoveryv3.DiscoveryResponse{
 				VersionInfo: "1",
-				TypeUrl:     resourcev2.ListenerType,
+				TypeUrl:     resourcev3.ListenerType,
 				Resources: []*any.Any{
 					listenerAny,
 				},
 			}
 			upstreamResponseChannelLDS <- &resp
-			gotResponse := <-ldsRespChannel.GetChannel().V2
+			gotResponse := <-ldsRespChannel.GetChannel().V3
 			gotDiscoveryResponse, err := gotResponse.GetDiscoveryResponse()
 			assert.NoError(t, err)
 			assert.Equal(t, &resp, gotDiscoveryResponse)
 
-			cluster := &v2.Cluster{
+			cluster := &clusterv3.Cluster{
 				Name: "cds resource",
 			}
 			clusterAny, err := any.New(cluster)
 			assert.NoError(t, err)
-			resp = v2.DiscoveryResponse{
+			resp = discoveryv3.DiscoveryResponse{
 				VersionInfo: "2",
-				TypeUrl:     resourcev2.ClusterType,
+				TypeUrl:     resourcev3.ClusterType,
 				Resources: []*any.Any{
 					clusterAny,
 				},
 			}
 			upstreamResponseChannelCDS <- &resp
-			gotResponse = <-cdsRespChannel.GetChannel().V2
+			gotResponse = <-cdsRespChannel.GetChannel().V3
 			gotDiscoveryResponse, err = gotResponse.GetDiscoveryResponse()
 			assert.NoError(t, err)
 			assert.Equal(t, &resp, gotDiscoveryResponse)
@@ -463,7 +460,7 @@ func testAdminServerCacheDumpHelper(t *testing.T, isVerbose bool, urls []string)
 			handler.ServeHTTP(rr, req)
 			assert.Equal(t, http.StatusOK, rr.Code)
 
-			verifyCacheOutput(t, rr, isVerbose, "testdata/entire_cachev2_cds.json", "testdata/entire_cachev2_lds.json")
+			verifyCacheOutput(t, rr, isVerbose, "testdata/entire_cachev3_cds.json", "testdata/entire_cachev3_lds.json")
 			cancelLDSWatch()
 			cancelCDSWatch()
 		})
@@ -485,10 +482,10 @@ func TestAdminServer_CacheDumpHandler_WildcardSuffix_NotFound(t *testing.T) {
 			url := cacheURL + key
 			ctx := context.Background()
 			mapper := mapper.NewMock(t)
-			upstreamResponseChannelLDS := make(chan *v2.DiscoveryResponse)
-			upstreamResponseChannelCDS := make(chan *v2.DiscoveryResponse)
+			upstreamResponseChannelLDS := make(chan *discoveryv3.DiscoveryResponse)
+			upstreamResponseChannelCDS := make(chan *discoveryv3.DiscoveryResponse)
 			mockScope := tally.NewTestScope("mock_orchestrator", make(map[string]string))
-			client := upstream.NewMock(
+			client := upstream.NewMockV3(
 				ctx,
 				upstream.CallOptions{
 					SendTimeout:   time.Second,
@@ -505,60 +502,60 @@ func TestAdminServer_CacheDumpHandler_WildcardSuffix_NotFound(t *testing.T) {
 			orchestrator := orchestrator.NewMock(t, mapper, client, mockScope)
 			assert.NotNil(t, orchestrator)
 
-			req1Node := corev2.Node{
+			req1Node := corev3.Node{
 				Id:      "test-1",
 				Cluster: "test-prod",
 			}
-			gcpReq1 := gcp.Request{
-				TypeUrl: "type.googleapis.com/envoy.api.v2.Listener",
+			gcpReq1 := gcpv3.Request{
+				TypeUrl: resourcev3.ListenerType,
 				Node:    &req1Node,
 			}
-			ldsRespChannel, cancelLDSWatch := orchestrator.CreateWatch(transport.NewRequestV2(&gcpReq1))
+			ldsRespChannel, cancelLDSWatch := orchestrator.CreateWatch(transport.NewRequestV3(&gcpReq1))
 			assert.NotNil(t, ldsRespChannel)
 
-			req2Node := corev2.Node{
+			req2Node := corev3.Node{
 				Id:      "test-2",
 				Cluster: "test-prod",
 			}
-			gcpReq2 := gcp.Request{
-				TypeUrl: "type.googleapis.com/envoy.api.v2.Cluster",
+			gcpReq2 := gcpv3.Request{
+				TypeUrl: resourcev3.ClusterType,
 				Node:    &req2Node,
 			}
-			cdsRespChannel, cancelCDSWatch := orchestrator.CreateWatch(transport.NewRequestV2(&gcpReq2))
+			cdsRespChannel, cancelCDSWatch := orchestrator.CreateWatch(transport.NewRequestV3(&gcpReq2))
 			assert.NotNil(t, cdsRespChannel)
 
-			listener := &v2.Listener{
+			listener := &listenerv3.Listener{
 				Name: "lds resource",
 			}
 			listenerAny, err := any.New(listener)
 			assert.NoError(t, err)
-			resp := v2.DiscoveryResponse{
+			resp := discoveryv3.DiscoveryResponse{
 				VersionInfo: "1",
-				TypeUrl:     "type.googleapis.com/envoy.api.v2.Listener",
+				TypeUrl:     resourcev3.ListenerType,
 				Resources: []*any.Any{
 					listenerAny,
 				},
 			}
 			upstreamResponseChannelLDS <- &resp
-			gotResponse := <-ldsRespChannel.GetChannel().V2
+			gotResponse := <-ldsRespChannel.GetChannel().V3
 			gotDiscoveryResponse, err := gotResponse.GetDiscoveryResponse()
 			assert.NoError(t, err)
 			assert.Equal(t, &resp, gotDiscoveryResponse)
 
-			cluster := &v2.Cluster{
+			cluster := &clusterv3.Cluster{
 				Name: "cds resource",
 			}
 			clusterAny, err := any.New(cluster)
 			assert.NoError(t, err)
-			resp = v2.DiscoveryResponse{
+			resp = discoveryv3.DiscoveryResponse{
 				VersionInfo: "2",
-				TypeUrl:     "type.googleapis.com/envoy.api.v2.Cluster",
+				TypeUrl:     resourcev3.ClusterType,
 				Resources: []*any.Any{
 					clusterAny,
 				},
 			}
 			upstreamResponseChannelCDS <- &resp
-			gotResponse = <-cdsRespChannel.GetChannel().V2
+			gotResponse = <-cdsRespChannel.GetChannel().V3
 			gotDiscoveryResponse, err = gotResponse.GetDiscoveryResponse()
 			assert.NoError(t, err)
 			assert.Equal(t, &resp, gotDiscoveryResponse)
@@ -699,9 +696,9 @@ func TestAdminServer_CacheDumpHandler_SuccinctCache(t *testing.T) {
 func TestAdminServer_ClearCacheHandler(t *testing.T) {
 	ctx := context.Background()
 	mapper := mapper.NewMock(t)
-	upstreamResponseChannel := make(chan *v2.DiscoveryResponse)
+	upstreamResponseChannel := make(chan *discoveryv3.DiscoveryResponse)
 	mockScope := tally.NewTestScope("mock_orchestrator", make(map[string]string))
-	client := upstream.NewMock(
+	client := upstream.NewMockV3(
 		ctx,
 		upstream.CallOptions{
 			SendTimeout:   time.Second,
@@ -718,31 +715,31 @@ func TestAdminServer_ClearCacheHandler(t *testing.T) {
 	orchestrator := orchestrator.NewMock(t, mapper, client, mockScope)
 	assert.NotNil(t, orchestrator)
 
-	reqNode := corev2.Node{
+	reqNode := corev3.Node{
 		Id:      "test-1",
 		Cluster: "test-prod",
 	}
-	gcpReq := gcp.Request{
-		TypeUrl: "type.googleapis.com/envoy.api.v2.Listener",
+	gcpReq := gcpv3.Request{
+		TypeUrl: resourcev3.ListenerType,
 		Node:    &reqNode,
 	}
-	ldsRespChannel, cancelWatch := orchestrator.CreateWatch(transport.NewRequestV2(&gcpReq))
+	ldsRespChannel, cancelWatch := orchestrator.CreateWatch(transport.NewRequestV3(&gcpReq))
 	assert.NotNil(t, ldsRespChannel)
 
-	listener := &v2.Listener{
+	listener := &listenerv3.Listener{
 		Name: "lds resource",
 	}
 	listenerAny, err := any.New(listener)
 	assert.NoError(t, err)
-	resp := v2.DiscoveryResponse{
+	resp := discoveryv3.DiscoveryResponse{
 		VersionInfo: "1",
-		TypeUrl:     "type.googleapis.com/envoy.api.v2.Listener",
+		TypeUrl:     resourcev3.ListenerType,
 		Resources: []*any.Any{
 			listenerAny,
 		},
 	}
 	upstreamResponseChannel <- &resp
-	gotResponse := <-ldsRespChannel.GetChannel().V2
+	gotResponse := <-ldsRespChannel.GetChannel().V3
 	gotDiscoveryResponse, err := gotResponse.GetDiscoveryResponse()
 	assert.NoError(t, err)
 	assert.Equal(t, &resp, gotDiscoveryResponse)
@@ -772,9 +769,9 @@ func TestAdminServer_ClearCacheHandler(t *testing.T) {
 func TestAdminServer_ClearCacheHandler_NotFound(t *testing.T) {
 	ctx := context.Background()
 	mapper := mapper.NewMock(t)
-	upstreamResponseChannel := make(chan *v2.DiscoveryResponse)
+	upstreamResponseChannel := make(chan *discoveryv3.DiscoveryResponse)
 	mockScope := tally.NewTestScope("mock_orchestrator", make(map[string]string))
-	client := upstream.NewMock(
+	client := upstream.NewMockV3(
 		ctx,
 		upstream.CallOptions{
 			SendTimeout:   time.Second,
@@ -809,10 +806,10 @@ func testAdminServerClearCacheHelper(t *testing.T, urls []string, expectedCacheC
 		t.Run(url, func(t *testing.T) {
 			ctx := context.Background()
 			mapper := mapper.NewMock(t)
-			upstreamResponseChannelLDS := make(chan *v2.DiscoveryResponse)
-			upstreamResponseChannelCDS := make(chan *v2.DiscoveryResponse)
+			upstreamResponseChannelLDS := make(chan *discoveryv3.DiscoveryResponse)
+			upstreamResponseChannelCDS := make(chan *discoveryv3.DiscoveryResponse)
 			mockScope := tally.NewTestScope("mock_orchestrator", make(map[string]string))
-			client := upstream.NewMock(
+			client := upstream.NewMockV3(
 				ctx,
 				upstream.CallOptions{
 					SendTimeout:   time.Second,
@@ -829,60 +826,60 @@ func testAdminServerClearCacheHelper(t *testing.T, urls []string, expectedCacheC
 			orchestrator := orchestrator.NewMock(t, mapper, client, mockScope)
 			assert.NotNil(t, orchestrator)
 
-			req1Node := corev2.Node{
+			req1Node := corev3.Node{
 				Id:      "test-1",
 				Cluster: "test-prod",
 			}
-			gcpReq1 := gcp.Request{
-				TypeUrl: resourcev2.ListenerType,
+			gcpReq1 := gcpv3.Request{
+				TypeUrl: resourcev3.ListenerType,
 				Node:    &req1Node,
 			}
-			ldsRespChannel, cancelLDSWatch := orchestrator.CreateWatch(transport.NewRequestV2(&gcpReq1))
+			ldsRespChannel, cancelLDSWatch := orchestrator.CreateWatch(transport.NewRequestV3(&gcpReq1))
 			assert.NotNil(t, ldsRespChannel)
 
-			req2Node := corev2.Node{
+			req2Node := corev3.Node{
 				Id:      "test-2",
 				Cluster: "test-prod",
 			}
-			gcpReq2 := gcp.Request{
-				TypeUrl: resourcev2.ClusterType,
+			gcpReq2 := gcpv3.Request{
+				TypeUrl: resourcev3.ClusterType,
 				Node:    &req2Node,
 			}
-			cdsRespChannel, cancelCDSWatch := orchestrator.CreateWatch(transport.NewRequestV2(&gcpReq2))
+			cdsRespChannel, cancelCDSWatch := orchestrator.CreateWatch(transport.NewRequestV3(&gcpReq2))
 			assert.NotNil(t, cdsRespChannel)
 
-			listener := &v2.Listener{
+			listener := &listenerv3.Listener{
 				Name: "lds resource",
 			}
 			listenerAny, err := any.New(listener)
 			assert.NoError(t, err)
-			resp := v2.DiscoveryResponse{
+			resp := discoveryv3.DiscoveryResponse{
 				VersionInfo: "1",
-				TypeUrl:     resourcev2.ListenerType,
+				TypeUrl:     resourcev3.ListenerType,
 				Resources: []*any.Any{
 					listenerAny,
 				},
 			}
 			upstreamResponseChannelLDS <- &resp
-			gotResponse := <-ldsRespChannel.GetChannel().V2
+			gotResponse := <-ldsRespChannel.GetChannel().V3
 			gotDiscoveryResponse, err := gotResponse.GetDiscoveryResponse()
 			assert.NoError(t, err)
 			assert.Equal(t, &resp, gotDiscoveryResponse)
 
-			cluster := &v2.Cluster{
+			cluster := &clusterv3.Cluster{
 				Name: "cds resource",
 			}
 			clusterAny, err := any.New(cluster)
 			assert.NoError(t, err)
-			resp = v2.DiscoveryResponse{
+			resp = discoveryv3.DiscoveryResponse{
 				VersionInfo: "2",
-				TypeUrl:     resourcev2.ClusterType,
+				TypeUrl:     resourcev3.ClusterType,
 				Resources: []*any.Any{
 					clusterAny,
 				},
 			}
 			upstreamResponseChannelCDS <- &resp
-			gotResponse = <-cdsRespChannel.GetChannel().V2
+			gotResponse = <-cdsRespChannel.GetChannel().V3
 			gotDiscoveryResponse, err = gotResponse.GetDiscoveryResponse()
 			assert.NoError(t, err)
 			assert.Equal(t, &resp, gotDiscoveryResponse)
@@ -1102,20 +1099,6 @@ func getResponse(t *testing.T, key string, o *orchestrator.Orchestrator) *httpte
 
 	handler.ServeHTTP(rr, req)
 	return rr
-}
-
-func getEndpoint(address string) *endpoint.LbEndpoint_Endpoint {
-	return &endpoint.LbEndpoint_Endpoint{
-		Endpoint: &endpoint.Endpoint{
-			Address: &corev2.Address{
-				Address: &corev2.Address_SocketAddress{
-					SocketAddress: &corev2.SocketAddress{
-						Address: address,
-					},
-				},
-			},
-		},
-	}
 }
 
 func getEndpointV3(address string) *endpointv3.LbEndpoint_Endpoint {
