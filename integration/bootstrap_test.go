@@ -15,7 +15,11 @@ import (
 )
 
 const (
-	bootstrapBinaryName = "xds-relay"
+	bootstrapBinaryName        = "xds-relay"
+	completeKeyerConfiguration = "./integration/testdata/keyer_configuration_complete_tech_spec.yaml"
+	debugLogLevel              = "debug"
+	serveMode                  = "serve"
+	addressValidationError     = "invalid SocketAddress.Address: value must be a valid hostname, or ip address"
 )
 
 type legacyTableEntry struct {
@@ -23,12 +27,12 @@ type legacyTableEntry struct {
 	Parameters  []interface{}
 }
 
-func describeLegacyTable(description string, body interface{}, entries ...legacyTableEntry) bool {
+func describeLegacyTable(description string, body interface{}, entries ...legacyTableEntry) {
 	args := []interface{}{body}
 	for _, entry := range entries {
 		args = append(args, Entry(entry.Description, entry.Parameters...))
 	}
-	return DescribeTable(description, args...)
+	DescribeTable(description, args...)
 }
 
 func TestCLIConfigurations(t *testing.T) {
@@ -41,8 +45,8 @@ var bootstrapTestCases = []legacyTableEntry{
 		Description: "positive test: validate mode",
 		Parameters: []interface{}{
 			"./integration/testdata/bootstrap_configuration_complete_tech_spec.yaml",
-			"./integration/testdata/keyer_configuration_complete_tech_spec.yaml",
-			"debug",
+			completeKeyerConfiguration,
+			debugLogLevel,
 			"validate",
 			false,
 			"",
@@ -51,8 +55,8 @@ var bootstrapTestCases = []legacyTableEntry{
 		Description: "negative test: invalid mode",
 		Parameters: []interface{}{
 			"./integration/testdata/bootstrap_configuration_complete_tech_spec.yaml",
-			"./integration/testdata/keyer_configuration_complete_tech_spec.yaml",
-			"debug",
+			completeKeyerConfiguration,
+			debugLogLevel,
 			"foo",
 			true,
 			"unrecognized mode provided: foo",
@@ -62,8 +66,8 @@ var bootstrapTestCases = []legacyTableEntry{
 		Description: "negative test: invalid config filepath",
 		Parameters: []interface{}{
 			"./integration/testdata/foo.yaml",
-			"./integration/testdata/keyer_configuration_complete_tech_spec.yaml",
-			"debug",
+			completeKeyerConfiguration,
+			debugLogLevel,
 			"foo",
 			true,
 			"open ./integration/testdata/foo.yaml: no such file or directory",
@@ -73,9 +77,9 @@ var bootstrapTestCases = []legacyTableEntry{
 		Description: "negative test: negative cache TTL",
 		Parameters: []interface{}{
 			"./integration/testdata/bootstrap_configuration_negative_cache_ttl.yaml",
-			"./integration/testdata/keyer_configuration_complete_tech_spec.yaml",
-			"debug",
-			"serve",
+			completeKeyerConfiguration,
+			debugLogLevel,
+			serveMode,
 			true,
 			"invalid Cache.Ttl: value must be greater than or equal to 0s",
 		},
@@ -84,31 +88,31 @@ var bootstrapTestCases = []legacyTableEntry{
 		Description: "negative test: missing address field in address proto",
 		Parameters: []interface{}{
 			"./integration/testdata/bootstrap_configuration_missing_address.yaml",
-			"./integration/testdata/keyer_configuration_complete_tech_spec.yaml",
-			"debug",
-			"serve",
+			completeKeyerConfiguration,
+			debugLogLevel,
+			serveMode,
 			true,
-			"invalid SocketAddress.Address: value must be a valid hostname, or ip address",
+			addressValidationError,
 		},
 	},
 	{
 		Description: "negative test: invalid hostname value",
 		Parameters: []interface{}{
 			"./integration/testdata/bootstrap_configuration_invalid_hostname_value.yaml",
-			"./integration/testdata/keyer_configuration_complete_tech_spec.yaml",
-			"debug",
-			"serve",
+			completeKeyerConfiguration,
+			debugLogLevel,
+			serveMode,
 			true,
-			"invalid SocketAddress.Address: value must be a valid hostname, or ip address",
+			addressValidationError,
 		},
 	},
 	{
 		Description: "negative test: invalid port value",
 		Parameters: []interface{}{
 			"./integration/testdata/bootstrap_configuration_invalid_port_value.yaml",
-			"./integration/testdata/keyer_configuration_complete_tech_spec.yaml",
-			"debug",
-			"serve",
+			completeKeyerConfiguration,
+			debugLogLevel,
+			serveMode,
 			true,
 			"invalid SocketAddress.PortValue: value must be less than or equal to 65535",
 		},
@@ -117,9 +121,9 @@ var bootstrapTestCases = []legacyTableEntry{
 		Description: "negative test: invalid log level",
 		Parameters: []interface{}{
 			"./integration/testdata/bootstrap_configuration_invalid_log_level.yaml",
-			"./integration/testdata/keyer_configuration_complete_tech_spec.yaml",
-			"debug",
-			"serve",
+			completeKeyerConfiguration,
+			debugLogLevel,
+			serveMode,
 			true,
 			"invalid value for enum field level: \"foo\"",
 		},
@@ -128,9 +132,9 @@ var bootstrapTestCases = []legacyTableEntry{
 		Description: "negative test: missing root_prefix",
 		Parameters: []interface{}{
 			"./integration/testdata/bootstrap_configuration_missing_root_prefix.yaml",
-			"./integration/testdata/keyer_configuration_complete_tech_spec.yaml",
-			"debug",
-			"serve",
+			completeKeyerConfiguration,
+			debugLogLevel,
+			serveMode,
 			true,
 			"caused by: invalid Statsd.RootPrefix: value length must be at least 1 bytes",
 		},
@@ -139,9 +143,9 @@ var bootstrapTestCases = []legacyTableEntry{
 		Description: "negative test: missing flush_interval",
 		Parameters: []interface{}{
 			"./integration/testdata/bootstrap_configuration_missing_flush_interval.yaml",
-			"./integration/testdata/keyer_configuration_complete_tech_spec.yaml",
-			"debug",
-			"serve",
+			completeKeyerConfiguration,
+			debugLogLevel,
+			serveMode,
 			true,
 			"caused by: invalid Statsd.FlushInterval: value is required",
 		},
@@ -150,9 +154,9 @@ var bootstrapTestCases = []legacyTableEntry{
 		Description: "negative test: invalid statsd sink port",
 		Parameters: []interface{}{
 			"./integration/testdata/bootstrap_configuration_invalid_statsd_port.yaml",
-			"./integration/testdata/keyer_configuration_complete_tech_spec.yaml",
-			"debug",
-			"serve",
+			completeKeyerConfiguration,
+			debugLogLevel,
+			serveMode,
 			true,
 			"caused by: invalid SocketAddress.PortValue: value must be less than or equal to 65535",
 		},
@@ -161,18 +165,21 @@ var bootstrapTestCases = []legacyTableEntry{
 		Description: "negative test: missing statsd sink address",
 		Parameters: []interface{}{
 			"./integration/testdata/bootstrap_configuration_missing_statsd_address.yaml",
-			"./integration/testdata/keyer_configuration_complete_tech_spec.yaml",
-			"debug",
-			"serve",
+			completeKeyerConfiguration,
+			debugLogLevel,
+			serveMode,
 			true,
-			"invalid SocketAddress.Address: value must be a valid hostname, or ip address",
+			addressValidationError,
 		},
 	},
 }
 
 var _ = Describe("Integration tests for bootstrapping xds-relay", func() {
 	describeLegacyTable("table driven integration tests for bootstrapping xds-relay",
-		func(bootstrapConfigFile string, aggregationRulesFile string, logLevel string, mode string, wantErr bool, errorMessage string) {
+		func(
+			bootstrapConfigFile string, aggregationRulesFile string, logLevel string,
+			mode string, wantErr bool, errorMessage string,
+		) {
 			dir, err := os.Getwd()
 			Expect(err).To(BeNil())
 

@@ -4,11 +4,9 @@
 package integration
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
 	"path"
-	"testing"
 
 	. "github.com/onsi/ginkgo/v2"
 
@@ -19,18 +17,6 @@ const (
 	validatorToolBinaryName = "configuration-validator"
 	aggregationSubcommand   = "aggregation"
 )
-
-func TestMain(m *testing.M) {
-	// We rely on this simple method of finding the root of the repo to be able to run the tests, as
-	// opposed to using a more elaborate method like setting an environment variable.
-	err := os.Chdir("..")
-	if err != nil {
-		fmt.Printf("could not change dir: %v", err)
-		os.Exit(1)
-	}
-
-	os.Exit(m.Run())
-}
 
 var validatorToolTestCases = []legacyTableEntry{
 	{
@@ -44,7 +30,7 @@ var validatorToolTestCases = []legacyTableEntry{
 	{
 		Description: "a more comprehensive positive test - copied from the tech spec",
 		Parameters: []interface{}{
-			"./integration/testdata/keyer_configuration_complete_tech_spec.yaml",
+			completeKeyerConfiguration,
 			false,
 			"",
 		},

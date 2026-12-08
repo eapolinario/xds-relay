@@ -10,7 +10,7 @@ fragments:
         result:
           request_node_fragment:
             id_action:
-              regex_action: { pattern: "^(.*)-*$", replace: "$1" }
+              exact: true
   - rules:
       - match:
           request_type_match:
@@ -22,7 +22,7 @@ fragments:
         result:
           request_node_fragment:
             cluster_action:
-              regex_action: { pattern: "^*-(.*)-*$", replace: "$1" }
+              exact: true
   - rules:
       - match:
           request_type_match:
