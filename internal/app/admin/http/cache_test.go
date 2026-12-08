@@ -240,9 +240,9 @@ func TestAdminServer_EDSDumpHandler404(t *testing.T) {
 func TestAdminServer_KeyDumpHandler(t *testing.T) {
 	ctx := context.Background()
 	mapper := mapper.NewMock(t)
-	upstreamLdsResponseChannel := make(chan *v2.DiscoveryResponse)
-	upstreamCdsResponseChannel := make(chan *v2.DiscoveryResponse)
-	client := upstream.NewMock(
+	upstreamLdsResponseChannel := make(chan *discoveryv3.DiscoveryResponse)
+	upstreamCdsResponseChannel := make(chan *discoveryv3.DiscoveryResponse)
+	client := upstream.NewMockV3(
 		ctx,
 		upstream.CallOptions{
 			SendTimeout:   time.Second,
@@ -260,34 +260,34 @@ func TestAdminServer_KeyDumpHandler(t *testing.T) {
 
 	verifyKeyLen(t, 0, &orchestrator)
 
-	respChannel, cancelWatch := orchestrator.CreateWatch(transport.NewRequestV2(&gcp.Request{
-		TypeUrl: "type.googleapis.com/envoy.api.v2.Listener",
-		Node: &corev2.Node{
+	respChannel, cancelWatch := orchestrator.CreateWatch(transport.NewRequestV3(&gcpv3.Request{
+		TypeUrl: resourcev3.ListenerType,
+		Node: &corev3.Node{
 			Id:      "test-1",
 			Cluster: "test-prod",
 		},
 	}))
 
-	respChannel2, cancelWatch2 := orchestrator.CreateWatch(transport.NewRequestV2(&gcp.Request{
-		TypeUrl: "type.googleapis.com/envoy.api.v2.Cluster",
-		Node: &corev2.Node{
+	respChannel2, cancelWatch2 := orchestrator.CreateWatch(transport.NewRequestV3(&gcpv3.Request{
+		TypeUrl: resourcev3.ClusterType,
+		Node: &corev3.Node{
 			Id:      "test-1",
 			Cluster: "test-prod",
 		},
 	}))
 
-	upstreamLdsResponseChannel <- &v2.DiscoveryResponse{
+	upstreamLdsResponseChannel <- &discoveryv3.DiscoveryResponse{
 		VersionInfo: "1",
-		TypeUrl:     "type.googleapis.com/envoy.api.v2.Listener",
+		TypeUrl:     resourcev3.ListenerType,
 		Resources:   []*any.Any{},
 	}
-	upstreamCdsResponseChannel <- &v2.DiscoveryResponse{
+	upstreamCdsResponseChannel <- &discoveryv3.DiscoveryResponse{
 		VersionInfo: "1",
-		TypeUrl:     "type.googleapis.com/envoy.api.v2.Cluster",
+		TypeUrl:     resourcev3.ClusterType,
 		Resources:   []*any.Any{},
 	}
-	<-respChannel.GetChannel().V2
-	<-respChannel2.GetChannel().V2
+	<-respChannel.GetChannel().V3
+	<-respChannel2.GetChannel().V3
 
 	verifyKeyLen(t, 2, &orchestrator)
 	cancelWatch()
