@@ -32,11 +32,6 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func TestConfigurationValidatorTool(t *testing.T) {
-	RegisterFailHandler(Fail)
-	RunSpecs(t, "configuration-validator integration tests suite")
-}
-
 var validatorToolTestCases = []legacyTableEntry{
 	{
 		Description: "a small positive test",
@@ -89,7 +84,7 @@ var _ = Describe("Integration tests for the validator tool", func() {
 				// There is an extra newline in the output.
 				Expect(string(output)).Should(HaveSuffix(errorMessage + "\n"))
 			} else {
-				Expect(err).To(BeNil())
+				Expect(err).NotTo(HaveOccurred(), "command output:\n%s", output)
 			}
 		}, validatorToolTestCases...)
 

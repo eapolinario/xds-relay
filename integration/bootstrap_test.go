@@ -31,9 +31,9 @@ func describeLegacyTable(description string, body interface{}, entries ...legacy
 	return DescribeTable(description, args...)
 }
 
-func TestBootstrap(t *testing.T) {
+func TestCLIConfigurations(t *testing.T) {
 	RegisterFailHandler(Fail)
-	RunSpecs(t, "bootstrap integration tests suite")
+	RunSpecs(t, "CLI configuration integration tests")
 }
 
 var bootstrapTestCases = []legacyTableEntry{
@@ -121,7 +121,7 @@ var bootstrapTestCases = []legacyTableEntry{
 			"debug",
 			"serve",
 			true,
-			"invalid value for enum type: \"foo\"",
+			"invalid value for enum field level: \"foo\"",
 		},
 	},
 	{
@@ -188,7 +188,7 @@ var _ = Describe("Integration tests for bootstrapping xds-relay", func() {
 				// There is an extra newline in the output.
 				Expect(string(output)).Should(HaveSuffix(errorMessage + "\n"))
 			} else {
-				Expect(err).To(BeNil())
+				Expect(err).NotTo(HaveOccurred(), "command output:\n%s", output)
 			}
 		}, bootstrapTestCases...)
 })
