@@ -42,7 +42,7 @@ type ReadOnlyCache interface {
 }
 
 type cache struct {
-	cacheMu sync.RWMutex
+	cacheMu sync.Mutex
 	cache   lru.Cache
 	ttl     time.Duration
 
@@ -101,10 +101,11 @@ func (c *cache) FetchReadOnly(key string) (Resource, error) {
 }
 
 func (c *cache) Fetch(key string) (*Resource, error) {
-	c.cacheMu.RLock()
+	// Get updates the LRU order, so concurrent fetches require exclusive access.
+	c.cacheMu.Lock()
 	metrics.CacheFetchSubscope(c.scope, key).Counter(metrics.CacheFetchAttempt).Inc(1)
 	value, found := c.cache.Get(key)
-	c.cacheMu.RUnlock()
+	c.cacheMu.Unlock()
 	if !found {
 		metrics.CacheFetchSubscope(c.scope, key).Counter(metrics.CacheFetchMiss).Inc(1)
 		return nil, fmt.Errorf("no value found for key: %s", key)

@@ -2,6 +2,8 @@ package cache
 
 import (
 	"fmt"
+	"io"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,6 +15,7 @@ import (
 	"github.com/golang/groupcache/lru"
 	"github.com/onsi/gomega"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	any "google.golang.org/protobuf/types/known/anypb"
 
 	"github.com/envoyproxy/xds-relay/internal/pkg/log"
@@ -127,6 +130,34 @@ func TestSetResponseAndFetch(t *testing.T) {
 	resource, err = cache.Fetch(testKeyA)
 	assert.NoError(t, err)
 	assert.Equal(t, &testDiscoveryResponse, resource.Resp.Get().V3)
+}
+
+func TestConcurrentFetch(t *testing.T) {
+	c, err := NewCache(2, testOnEvict, 0, log.NewMock("error", io.Discard), stats.NewMockScope("cache"))
+	require.NoError(t, err)
+	_, err = c.SetResponse(testKeyA, testResource.Resp)
+	require.NoError(t, err)
+	_, err = c.SetResponse(testKeyB, testResource.Resp)
+	require.NoError(t, err)
+
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for _, key := range []string{testKeyA, testKeyB, testKeyA, testKeyB} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			for i := 0; i < 1000; i++ {
+				resource, err := c.Fetch(key)
+				if err != nil || resource == nil || resource.Resp == nil {
+					t.Errorf("fetch %q: resource=%v err=%v", key, resource, err)
+					return
+				}
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
 }
 
 func TestAddRequestAndSetResponse(t *testing.T) {
