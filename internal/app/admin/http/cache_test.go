@@ -91,8 +91,8 @@ func TestAdminServer_VersionHandler(t *testing.T) {
 func TestAdminServer_VersionHandler404(t *testing.T) {
 	ctx := context.Background()
 	mapper := mapper.NewMock(t)
-	upstreamCdsResponseChannel := make(chan *v2.DiscoveryResponse)
-	client := upstream.NewMock(
+	upstreamCdsResponseChannel := make(chan *discoveryv3.DiscoveryResponse)
+	client := upstream.NewMockV3(
 		ctx,
 		upstream.CallOptions{
 			SendTimeout:   time.Second,
@@ -216,8 +216,8 @@ func TestAdminServer_EDSDumpHandler(t *testing.T) {
 func TestAdminServer_EDSDumpHandler404(t *testing.T) {
 	ctx := context.Background()
 	mapper := mapper.NewMock(t)
-	upstreamEdsResponseChannel := make(chan *v2.DiscoveryResponse)
-	client := upstream.NewMock(
+	upstreamEdsResponseChannel := make(chan *discoveryv3.DiscoveryResponse)
+	client := upstream.NewMockV3(
 		ctx,
 		upstream.CallOptions{
 			SendTimeout:   time.Second,
@@ -376,9 +376,9 @@ func TestAdminServer_CacheDumpHandler(t *testing.T) {
 func TestAdminServer_CacheDumpHandler_NotFound(t *testing.T) {
 	ctx := context.Background()
 	mapper := mapper.NewMock(t)
-	upstreamResponseChannel := make(chan *v2.DiscoveryResponse)
+	upstreamResponseChannel := make(chan *discoveryv3.DiscoveryResponse)
 	mockScope := tally.NewTestScope("mock_orchestrator", make(map[string]string))
-	client := upstream.NewMock(
+	client := upstream.NewMockV3(
 		ctx,
 		upstream.CallOptions{
 			SendTimeout:   time.Second,

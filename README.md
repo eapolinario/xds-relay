@@ -15,7 +15,7 @@ To get started:
 ### Development environment
 
 Run `nix develop` to enter the Go development shell. The committed `flake.lock`
-and nixpkgs revision pin Go, make, protobuf, lint, formatting, and shell-checking
+and nixpkgs revisions pin Go, make, protobuf, lint, formatting, and shell-checking
 tools. Nix must have the `nix-command` and `flakes` features enabled.
 
 If you use direnv with nix-direnv, `direnv allow` optionally loads the same shell.
