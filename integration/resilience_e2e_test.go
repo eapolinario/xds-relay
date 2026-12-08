@@ -61,6 +61,7 @@ func TestTenantIsolationAndRecoveryDuringManagementOutage(t *testing.T) {
 
 	a := startEnvoyTenant(t, ctx, grpcPort, "tenant-a")
 	b := startEnvoyTenant(t, ctx, grpcPort, "tenant-b")
+	aNode := &corev3.Node{Id: a.nodeID, Cluster: envoyCluster}
 	a.publish(t, ctx, management, "initial", blue, 2)
 	b.publish(t, ctx, management, "initial", bBackend, 2)
 	a.waitForState(t, ctx, relay, client, adminURL, "initial", blueBody, 2)
@@ -70,10 +71,10 @@ func TestTenantIsolationAndRecoveryDuringManagementOutage(t *testing.T) {
 	monitorTenantTraffic(t, ctx, client, b, bBody)
 	t.Log("phase 1: identical resource names and versions serve different tenant backends")
 
-	observer, closeObserver := openClusterClient(t, ctx, grpcAddress, a.nodeID)
-	ackTenantClusters(t, ctx, observer, a.nodeID, "initial", "service", "retired")
+	observer, closeObserver := openClusterClient(t, ctx, grpcAddress, aNode)
+	ackTenantClusters(t, ctx, observer, aNode, "initial", "service", "retired")
 	a.publish(t, ctx, management, "cutover", green, 2)
-	ackTenantClusters(t, ctx, observer, a.nodeID, "cutover", "service", "retired")
+	ackTenantClusters(t, ctx, observer, aNode, "cutover", "service", "retired")
 	a.waitForState(t, ctx, relay, client, adminURL, "cutover", greenBody, 2)
 	b.waitForState(t, ctx, relay, client, adminURL, "initial", bBody, 2)
 	expectTenantACKs(t, ctx, management, map[string]string{a.nodeID: "cutover"})
@@ -88,8 +89,8 @@ func TestTenantIsolationAndRecoveryDuringManagementOutage(t *testing.T) {
 	a.start(t, ctx)
 	a.waitForState(t, ctx, relay, client, adminURL, "cutover", greenBody, 2)
 	b.waitForState(t, ctx, relay, client, adminURL, "initial", bBody, 2)
-	observer, closeObserver = openClusterClient(t, ctx, grpcAddress, a.nodeID)
-	ackTenantClusters(t, ctx, observer, a.nodeID, "cutover", "service", "retired")
+	observer, closeObserver = openClusterClient(t, ctx, grpcAddress, aNode)
+	ackTenantClusters(t, ctx, observer, aNode, "cutover", "service", "retired")
 	waitUntil(t, ctx, "cached bootstrap watches", []*managedProcess{relay, a.process, b.process}, func() error {
 		return expectCacheRequests(client, adminURL, a.nodeID+"_dev_cds", 2)
 	})
@@ -102,7 +103,7 @@ func TestTenantIsolationAndRecoveryDuringManagementOutage(t *testing.T) {
 	b.publish(t, ctx, management, "recovered", bBackend, 2)
 	a.waitForState(t, ctx, relay, client, adminURL, "recovered", blueBody, 1)
 	b.waitForState(t, ctx, relay, client, adminURL, "recovered", bBody, 2)
-	ackTenantClusters(t, ctx, observer, a.nodeID, "recovered", "service")
+	ackTenantClusters(t, ctx, observer, aNode, "recovered", "service")
 	expectTenantACKs(t, ctx, management, map[string]string{a.nodeID: "recovered", b.nodeID: "recovered"})
 	require.Equal(t, 2, management.streamCount(resourcev3.ClusterType))
 	t.Log("phase 4: automatic origin reconnection applies new endpoints and removes only tenant A's retired service")
@@ -111,8 +112,8 @@ func TestTenantIsolationAndRecoveryDuringManagementOutage(t *testing.T) {
 	waitUntil(t, ctx, "disconnected observer removed", []*managedProcess{relay, a.process, b.process}, func() error {
 		return expectCacheRequests(client, adminURL, a.nodeID+"_dev_cds", 1)
 	})
-	observer, closeObserver = openClusterClient(t, ctx, grpcAddress, a.nodeID)
-	ackTenantClusters(t, ctx, observer, a.nodeID, "recovered", "service")
+	observer, closeObserver = openClusterClient(t, ctx, grpcAddress, aNode)
+	ackTenantClusters(t, ctx, observer, aNode, "recovered", "service")
 	waitUntil(t, ctx, "replacement observer registered", []*managedProcess{relay, a.process, b.process}, func() error {
 		return expectCacheRequests(client, adminURL, a.nodeID+"_dev_cds", 2)
 	})
@@ -123,7 +124,7 @@ func TestTenantIsolationAndRecoveryDuringManagementOutage(t *testing.T) {
 	a.publish(t, ctx, management, "final", green, 2)
 	a.waitForState(t, ctx, relay, client, adminURL, "final", greenBody, 2)
 	b.waitForState(t, ctx, relay, client, adminURL, "recovered", bBody, 2)
-	ackTenantClusters(t, ctx, observer, a.nodeID, "final", "service", "retired")
+	ackTenantClusters(t, ctx, observer, aNode, "final", "service", "retired")
 	expectTenantACKs(t, ctx, management, map[string]string{a.nodeID: "final"})
 	require.Equal(t, 2, management.streamCount(resourcev3.ClusterType))
 	closeObserver()
@@ -140,6 +141,13 @@ type envoyTenant struct {
 
 func startEnvoyTenant(t *testing.T, ctx context.Context, relayPort int, nodeID string) *envoyTenant {
 	t.Helper()
+	tenant := newEnvoyTenant(t, relayPort, nodeID)
+	tenant.start(t, ctx)
+	return tenant
+}
+
+func newEnvoyTenant(t *testing.T, relayPort int, nodeID string) *envoyTenant {
+	t.Helper()
 	admin := reservePorts(t, 1)
 	listeners := reservePorts(t, 2)
 	tenant := &envoyTenant{
@@ -150,7 +158,6 @@ func startEnvoyTenant(t *testing.T, ctx context.Context, relayPort int, nodeID s
 	}
 	releasePorts(t, admin)
 	releasePorts(t, listeners)
-	tenant.start(t, ctx)
 	return tenant
 }
 
@@ -193,21 +200,25 @@ func (e *envoyTenant) waitForState(
 		if err := expectCacheVersion(client, relayAdminURL, e.nodeID+"_dev_cds", version); err != nil {
 			return err
 		}
-		names := []string{"service", "retired"}[:serviceCount]
-		if err := expectTenantResources(client, e.adminURL, names); err != nil {
-			return err
-		}
-		for i, port := range e.ports {
-			if i < serviceCount {
-				if err := expectUpstreamResponse(client, port, body); err != nil {
-					return err
-				}
-			} else if err := expectTCPState(fmt.Sprintf("127.0.0.1:%d", port), false); err != nil {
+		return e.expectDataPlane(client, body, serviceCount)
+	})
+}
+
+func (e *envoyTenant) expectDataPlane(client *http.Client, body string, serviceCount int) error {
+	names := []string{"service", "retired"}[:serviceCount]
+	if err := expectTenantResources(client, e.adminURL, names); err != nil {
+		return err
+	}
+	for i, port := range e.ports {
+		if i < serviceCount {
+			if err := expectUpstreamResponse(client, port, body); err != nil {
 				return err
 			}
+		} else if err := expectTCPState(fmt.Sprintf("127.0.0.1:%d", port), false); err != nil {
+			return err
 		}
-		return nil
-	})
+	}
+	return nil
 }
 
 func startTestBackend(t *testing.T, body string) *httptest.Server {
@@ -267,7 +278,7 @@ func expectTenantResources(client *http.Client, adminURL string, names []string)
 
 func ackTenantClusters(
 	t *testing.T, ctx context.Context, stream clusterservice.ClusterDiscoveryService_StreamClustersClient,
-	nodeID, version string, names ...string,
+	node *corev3.Node, version string, names ...string,
 ) {
 	t.Helper()
 	response := receiveClusterResponse(t, ctx, stream, version)
@@ -280,7 +291,7 @@ func ackTenantClusters(
 	}
 	require.ElementsMatch(t, names, actual, "client must receive the exact current tenant resource set")
 	require.NoError(t, stream.Send(&discoveryv3.DiscoveryRequest{
-		Node:          &corev3.Node{Id: nodeID, Cluster: envoyCluster},
+		Node:          node,
 		TypeUrl:       resourcev3.ClusterType,
 		VersionInfo:   version,
 		ResponseNonce: response.GetNonce(),

@@ -63,6 +63,13 @@ server outage, then verifies automatic recovery, resource removal/re-addition,
 and downstream reconnects. The other Envoy's traffic is checked continuously
 for failures or cross-node leakage throughout the scenario.
 
+A fleet scenario runs **three relay processes and six Envoy processes**, with
+priority-based relay failover. It crashes two relays in succession, including
+one during a management-server outage, checks migration onto the surviving
+relay and cached discovery, then cold-starts the failed relays and verifies
+fleet-wide convergence after resource removal and re-addition. Background
+traffic for the unaffected group must remain correct throughout.
+
 ## Example
 
 In this example we're going to run an instance of a management server that emits xDS data every 10 seconds which will be relayed by an instance of `xds-relay` to 2 instances of envoy.

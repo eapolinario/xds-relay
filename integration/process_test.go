@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -78,8 +79,13 @@ func startProcess(t *testing.T, cmd *exec.Cmd) *managedProcess {
 				}
 			}
 		}
+		output := process.output.String()
+		// Fault-injection tests can kill a process before the race detector sets its exit status.
+		if strings.Contains(output, "WARNING: DATA RACE") {
+			t.Errorf("%s reported a data race", cmd.Path)
+		}
 		if t.Failed() {
-			t.Logf("%s output:\n%s", cmd.Path, process.output.String())
+			t.Logf("%s output:\n%s", cmd.Path, output)
 		}
 	})
 	return process

@@ -123,7 +123,8 @@ func TestSnapshotCacheSingleEnvoyAndXdsRelayServer(t *testing.T) {
 			return nil
 		})
 		if i == 0 {
-			secondStream, closeSecond = openClusterClient(t, ctx, grpcAddress, envoyNodeID)
+			secondStream, closeSecond = openClusterClient(t, ctx, grpcAddress,
+				&corev3.Node{Id: envoyNodeID, Cluster: envoyCluster})
 		}
 		response := receiveClusterResponse(t, ctx, secondStream, version)
 		require.Len(t, response.GetResources(), clusterCount)
@@ -364,7 +365,7 @@ func expectCacheRequests(client *http.Client, adminURL, key string, expected int
 }
 
 func openClusterClient(
-	t *testing.T, parent context.Context, address, nodeID string,
+	t *testing.T, parent context.Context, address string, node *corev3.Node,
 ) (clusterservice.ClusterDiscoveryService_StreamClustersClient, context.CancelFunc) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(parent)
@@ -377,7 +378,7 @@ func openClusterClient(
 	stream, err := clusterservice.NewClusterDiscoveryServiceClient(conn).StreamClusters(ctx)
 	require.NoError(t, err)
 	require.NoError(t, stream.Send(&discoveryv3.DiscoveryRequest{
-		Node:    &corev3.Node{Id: nodeID, Cluster: envoyCluster},
+		Node:    node,
 		TypeUrl: resourcev3.ClusterType,
 	}))
 	return stream, func() {
