@@ -26,6 +26,7 @@
               shfmt
             ];
             GOTOOLCHAIN = "local";
+            GOROOT = "${pkgs.go}/share/go";
           };
         });
     };
