@@ -27,10 +27,10 @@ import (
 	"github.com/envoyproxy/xds-relay/internal/app/upstream"
 	"github.com/envoyproxy/xds-relay/internal/pkg/stats"
 	"github.com/envoyproxy/xds-relay/pkg/marshallable"
-	"github.com/golang/protobuf/ptypes"
-	"github.com/golang/protobuf/ptypes/any"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/uber-go/tally/v4"
+	any "google.golang.org/protobuf/types/known/anypb"
 )
 
 func TestAdminServer_VersionHandler(t *testing.T) {
@@ -63,7 +63,7 @@ func TestAdminServer_VersionHandler(t *testing.T) {
 		ResourceNames: []string{"res"},
 	}))
 
-	clusterAny, _ := ptypes.MarshalAny(&clusterv3.Cluster{})
+	clusterAny, _ := any.New(&clusterv3.Cluster{})
 
 	upstreamResponseChannel <- &discoveryv3.DiscoveryResponse{
 		VersionInfo: "123",
@@ -181,7 +181,7 @@ func TestAdminServer_EDSDumpHandler(t *testing.T) {
 		},
 	}
 
-	endpointAny, _ := ptypes.MarshalAny(endpoint)
+	endpointAny, _ := any.New(endpoint)
 	upstreamEdsResponseChannel <- &v2.DiscoveryResponse{
 		VersionInfo: "1",
 		TypeUrl:     resourcev2.EndpointType,
@@ -189,7 +189,7 @@ func TestAdminServer_EDSDumpHandler(t *testing.T) {
 			endpointAny,
 		},
 	}
-	endpointAnyV3, _ := ptypes.MarshalAny(endpointv3)
+	endpointAnyV3, _ := any.New(endpointv3)
 	upstreamEdsResponseChannelV3 <- &discoveryv3.DiscoveryResponse{
 		VersionInfo: "1",
 		TypeUrl:     resourcev3.EndpointType,
@@ -331,7 +331,7 @@ func TestAdminServer_CacheDumpHandler(t *testing.T) {
 	listener := &v2.Listener{
 		Name: "lds resource",
 	}
-	listenerAny, err := ptypes.MarshalAny(listener)
+	listenerAny, err := any.New(listener)
 	assert.NoError(t, err)
 	resp := v2.DiscoveryResponse{
 		VersionInfo: "1",
@@ -456,7 +456,7 @@ func testAdminServerCacheDumpHelper(t *testing.T, isVerbose bool, urls []string)
 			listener := &v2.Listener{
 				Name: "lds resource",
 			}
-			listenerAny, err := ptypes.MarshalAny(listener)
+			listenerAny, err := any.New(listener)
 			assert.NoError(t, err)
 			resp := v2.DiscoveryResponse{
 				VersionInfo: "1",
@@ -474,7 +474,7 @@ func testAdminServerCacheDumpHelper(t *testing.T, isVerbose bool, urls []string)
 			cluster := &v2.Cluster{
 				Name: "cds resource",
 			}
-			clusterAny, err := ptypes.MarshalAny(cluster)
+			clusterAny, err := any.New(cluster)
 			assert.NoError(t, err)
 			resp = v2.DiscoveryResponse{
 				VersionInfo: "2",
@@ -565,7 +565,7 @@ func TestAdminServer_CacheDumpHandler_WildcardSuffix_NotFound(t *testing.T) {
 			listener := &v2.Listener{
 				Name: "lds resource",
 			}
-			listenerAny, err := ptypes.MarshalAny(listener)
+			listenerAny, err := any.New(listener)
 			assert.NoError(t, err)
 			resp := v2.DiscoveryResponse{
 				VersionInfo: "1",
@@ -583,7 +583,7 @@ func TestAdminServer_CacheDumpHandler_WildcardSuffix_NotFound(t *testing.T) {
 			cluster := &v2.Cluster{
 				Name: "cds resource",
 			}
-			clusterAny, err := ptypes.MarshalAny(cluster)
+			clusterAny, err := any.New(cluster)
 			assert.NoError(t, err)
 			resp = v2.DiscoveryResponse{
 				VersionInfo: "2",
@@ -665,7 +665,7 @@ func testAdminServerCacheDumpHandlerV3(t *testing.T, isVerbose bool, urls []stri
 			listener := &v2.Listener{
 				Name: "lds resource",
 			}
-			listenerAny, err := ptypes.MarshalAny(listener)
+			listenerAny, err := any.New(listener)
 			assert.NoError(t, err)
 			resp := discoveryv3.DiscoveryResponse{
 				VersionInfo: "1",
@@ -683,7 +683,7 @@ func testAdminServerCacheDumpHandlerV3(t *testing.T, isVerbose bool, urls []stri
 			cluster := &v2.Cluster{
 				Name: "cds resource",
 			}
-			clusterAny, err := ptypes.MarshalAny(cluster)
+			clusterAny, err := any.New(cluster)
 			assert.NoError(t, err)
 			resp = discoveryv3.DiscoveryResponse{
 				VersionInfo: "2",
@@ -767,7 +767,7 @@ func TestAdminServer_ClearCacheHandler(t *testing.T) {
 	listener := &v2.Listener{
 		Name: "lds resource",
 	}
-	listenerAny, err := ptypes.MarshalAny(listener)
+	listenerAny, err := any.New(listener)
 	assert.NoError(t, err)
 	resp := v2.DiscoveryResponse{
 		VersionInfo: "1",
@@ -889,7 +889,7 @@ func testAdminServerClearCacheHelper(t *testing.T, urls []string, expectedCacheC
 			listener := &v2.Listener{
 				Name: "lds resource",
 			}
-			listenerAny, err := ptypes.MarshalAny(listener)
+			listenerAny, err := any.New(listener)
 			assert.NoError(t, err)
 			resp := v2.DiscoveryResponse{
 				VersionInfo: "1",
@@ -907,7 +907,7 @@ func testAdminServerClearCacheHelper(t *testing.T, urls []string, expectedCacheC
 			cluster := &v2.Cluster{
 				Name: "cds resource",
 			}
-			clusterAny, err := ptypes.MarshalAny(cluster)
+			clusterAny, err := any.New(cluster)
 			assert.NoError(t, err)
 			resp = v2.DiscoveryResponse{
 				VersionInfo: "2",
@@ -1010,7 +1010,7 @@ func testAdminServerClearCacheHelperV3(t *testing.T, urls []string) {
 			listener := &v2.Listener{
 				Name: "lds resource",
 			}
-			listenerAny, err := ptypes.MarshalAny(listener)
+			listenerAny, err := any.New(listener)
 			assert.NoError(t, err)
 			resp := discoveryv3.DiscoveryResponse{
 				VersionInfo: "1",
@@ -1028,7 +1028,7 @@ func testAdminServerClearCacheHelperV3(t *testing.T, urls []string) {
 			cluster := &v2.Cluster{
 				Name: "cds resource",
 			}
-			clusterAny, err := ptypes.MarshalAny(cluster)
+			clusterAny, err := any.New(cluster)
 			assert.NoError(t, err)
 			resp = discoveryv3.DiscoveryResponse{
 				VersionInfo: "2",

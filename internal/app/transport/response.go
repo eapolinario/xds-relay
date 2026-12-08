@@ -3,7 +3,7 @@ package transport
 import (
 	discoveryv2 "github.com/envoyproxy/go-control-plane/envoy/api/v2"
 	discoveryv3 "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
-	"github.com/golang/protobuf/ptypes/any"
+	any "google.golang.org/protobuf/types/known/anypb"
 )
 
 // ResponseVersion holds either one of the v2/v3 DiscoveryRequests

@@ -13,7 +13,6 @@ import (
 	"time"
 
 	bootstrapv1 "github.com/envoyproxy/xds-relay/pkg/api/bootstrap/v1"
-	"github.com/golang/protobuf/ptypes"
 	"github.com/uber-go/tally/v4"
 
 	"github.com/envoyproxy/xds-relay/internal/app/cache"
@@ -95,10 +94,11 @@ func New(
 	}
 
 	// Initialize cache.
-	ttl, err := ptypes.Duration(cacheConfig.Ttl)
+	err := cacheConfig.Ttl.CheckValid()
 	if err != nil {
 		orchestrator.logger.With("error", err).Panic(ctx, "failed to convert ttl from durationpb.Duration to time.Duration")
 	}
+	ttl := cacheConfig.Ttl.AsDuration()
 	cache, err := cache.NewCache(
 		int(cacheConfig.MaxEntries),
 		orchestrator.onCacheEvicted,

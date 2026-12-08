@@ -20,8 +20,8 @@ import (
 	"github.com/envoyproxy/xds-relay/internal/app/transport"
 	"github.com/envoyproxy/xds-relay/internal/pkg/util/stringify"
 	"github.com/envoyproxy/xds-relay/pkg/marshallable"
-	"github.com/golang/protobuf/ptypes"
-	"github.com/golang/protobuf/ptypes/any"
+
+	any "google.golang.org/protobuf/types/known/anypb"
 
 	envoy_api_v2_auth "github.com/envoyproxy/go-control-plane/envoy/api/v2/auth"
 	envoy_service_discovery_v2 "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v2"
@@ -375,7 +375,7 @@ func marshalResources(Resources []*any.Any) *xDSResources {
 		switch resource.TypeUrl {
 		case resource2.EndpointType:
 			e := &v2.ClusterLoadAssignment{}
-			err := ptypes.UnmarshalAny(resource, e)
+			err := resource.UnmarshalTo(e)
 			if err == nil {
 				marshalledResources.Endpoints = append(marshalledResources.Endpoints, e)
 			} else {
@@ -383,7 +383,7 @@ func marshalResources(Resources []*any.Any) *xDSResources {
 			}
 		case resource2.ClusterType:
 			c := &v2.Cluster{}
-			err := ptypes.UnmarshalAny(resource, c)
+			err := resource.UnmarshalTo(c)
 			if err == nil {
 				marshalledResources.Clusters = append(marshalledResources.Clusters, c)
 			} else {
@@ -391,7 +391,7 @@ func marshalResources(Resources []*any.Any) *xDSResources {
 			}
 		case resource2.RouteType:
 			r := &v2.RouteConfiguration{}
-			err := ptypes.UnmarshalAny(resource, r)
+			err := resource.UnmarshalTo(r)
 			if err == nil {
 				marshalledResources.Routes = append(marshalledResources.Routes, r)
 			} else {
@@ -399,7 +399,7 @@ func marshalResources(Resources []*any.Any) *xDSResources {
 			}
 		case resource2.ListenerType:
 			l := &v2.Listener{}
-			err := ptypes.UnmarshalAny(resource, l)
+			err := resource.UnmarshalTo(l)
 			if err == nil {
 				marshalledResources.Listeners = append(marshalledResources.Listeners, l)
 			} else {
@@ -407,7 +407,7 @@ func marshalResources(Resources []*any.Any) *xDSResources {
 			}
 		case resource2.SecretType:
 			s := &envoy_api_v2_auth.Secret{}
-			err := ptypes.UnmarshalAny(resource, s)
+			err := resource.UnmarshalTo(s)
 			if err == nil {
 				marshalledResources.Secrets = append(marshalledResources.Secrets, s)
 			} else {
@@ -415,7 +415,7 @@ func marshalResources(Resources []*any.Any) *xDSResources {
 			}
 		case resource2.RuntimeType:
 			r := &envoy_service_discovery_v2.Runtime{}
-			err := ptypes.UnmarshalAny(resource, r)
+			err := resource.UnmarshalTo(r)
 			if err == nil {
 				marshalledResources.Runtimes = append(marshalledResources.Runtimes, r)
 			} else {
@@ -423,7 +423,7 @@ func marshalResources(Resources []*any.Any) *xDSResources {
 			}
 		case resource3.EndpointType:
 			e := &endpointv3.ClusterLoadAssignment{}
-			err := ptypes.UnmarshalAny(resource, e)
+			err := resource.UnmarshalTo(e)
 			if err == nil {
 				marshalledResources.Endpoints = append(marshalledResources.Endpoints, e)
 			} else {
@@ -431,7 +431,7 @@ func marshalResources(Resources []*any.Any) *xDSResources {
 			}
 		case resource3.ClusterType:
 			c := &clusterv3.Cluster{}
-			err := ptypes.UnmarshalAny(resource, c)
+			err := resource.UnmarshalTo(c)
 			if err == nil {
 				marshalledResources.Clusters = append(marshalledResources.Clusters, c)
 			} else {
@@ -439,7 +439,7 @@ func marshalResources(Resources []*any.Any) *xDSResources {
 			}
 		case resource3.RouteType:
 			r := &routev3.RouteConfiguration{}
-			err := ptypes.UnmarshalAny(resource, r)
+			err := resource.UnmarshalTo(r)
 			if err == nil {
 				marshalledResources.Routes = append(marshalledResources.Routes, r)
 			} else {
@@ -447,7 +447,7 @@ func marshalResources(Resources []*any.Any) *xDSResources {
 			}
 		case resource3.ListenerType:
 			l := &listenerv3.Listener{}
-			err := ptypes.UnmarshalAny(resource, l)
+			err := resource.UnmarshalTo(l)
 			if err == nil {
 				marshalledResources.Listeners = append(marshalledResources.Listeners, l)
 			} else {
@@ -455,7 +455,7 @@ func marshalResources(Resources []*any.Any) *xDSResources {
 			}
 		case resource3.SecretType:
 			s := &secretv3.Secret{}
-			err := ptypes.UnmarshalAny(resource, s)
+			err := resource.UnmarshalTo(s)
 			if err == nil {
 				marshalledResources.Secrets = append(marshalledResources.Secrets, s)
 			} else {
@@ -463,7 +463,7 @@ func marshalResources(Resources []*any.Any) *xDSResources {
 			}
 		case resource3.RuntimeType:
 			r := &runtimev3.Runtime{}
-			err := ptypes.UnmarshalAny(resource, r)
+			err := resource.UnmarshalTo(r)
 			if err == nil {
 				marshalledResources.Runtimes = append(marshalledResources.Runtimes, r)
 			} else {

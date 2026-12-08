@@ -18,12 +18,12 @@ import (
 	"github.com/envoyproxy/xds-relay/internal/pkg/util/testutils"
 	aggregationv1 "github.com/envoyproxy/xds-relay/pkg/api/aggregation/v1"
 	bootstrapv1 "github.com/envoyproxy/xds-relay/pkg/api/bootstrap/v1"
-	"github.com/golang/protobuf/ptypes/any"
-	"github.com/golang/protobuf/ptypes/duration"
 	"github.com/stretchr/testify/assert"
 	"github.com/uber-go/tally/v4"
 	"go.uber.org/goleak"
 	"google.golang.org/genproto/googleapis/rpc/status"
+	any "google.golang.org/protobuf/types/known/anypb"
+	duration "google.golang.org/protobuf/types/known/durationpb"
 )
 
 type mockSimpleUpstreamClient struct {

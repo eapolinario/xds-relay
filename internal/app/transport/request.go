@@ -3,9 +3,9 @@ package transport
 import (
 	discoveryv2 "github.com/envoyproxy/go-control-plane/envoy/api/v2"
 	discoveryv3 "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
-	structpb "github.com/golang/protobuf/ptypes/struct"
 	"github.com/uber-go/tally/v4"
 	status "google.golang.org/genproto/googleapis/rpc/status"
+	"google.golang.org/protobuf/types/known/structpb"
 )
 
 // RequestVersion holds either one of the v2/v3 DiscoveryRequests

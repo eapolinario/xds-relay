@@ -11,9 +11,9 @@ import (
 	core "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	discovery "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
 	"github.com/golang/groupcache/lru"
-	"github.com/golang/protobuf/ptypes/any"
 	"github.com/onsi/gomega"
 	"github.com/stretchr/testify/assert"
+	any "google.golang.org/protobuf/types/known/anypb"
 
 	"github.com/envoyproxy/xds-relay/internal/pkg/log"
 )
