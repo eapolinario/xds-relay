@@ -16,6 +16,7 @@ import (
 	corev3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	envoy_config_core_v3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	endpointv3 "github.com/envoyproxy/go-control-plane/envoy/config/endpoint/v3"
+	listenerv3 "github.com/envoyproxy/go-control-plane/envoy/config/listener/v3"
 	discoveryv3 "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
 	gcp "github.com/envoyproxy/go-control-plane/pkg/cache/v2"
 	gcpv3 "github.com/envoyproxy/go-control-plane/pkg/cache/v3"
@@ -626,7 +627,7 @@ func testAdminServerCacheDumpHandlerV3(t *testing.T, isVerbose bool, urls []stri
 			cdsRespChannel, cancelCDSWatch := orchestrator.CreateWatch(transport.NewRequestV3(&gcpReq2))
 			assert.NotNil(t, cdsRespChannel)
 
-			listener := &v2.Listener{
+			listener := &listenerv3.Listener{
 				Name: "lds resource",
 			}
 			listenerAny, err := any.New(listener)
@@ -644,7 +645,7 @@ func testAdminServerCacheDumpHandlerV3(t *testing.T, isVerbose bool, urls []stri
 			assert.NoError(t, err)
 			assert.Equal(t, &resp, gotDiscoveryResponse)
 
-			cluster := &v2.Cluster{
+			cluster := &clusterv3.Cluster{
 				Name: "cds resource",
 			}
 			clusterAny, err := any.New(cluster)
@@ -971,7 +972,7 @@ func testAdminServerClearCacheHelperV3(t *testing.T, urls []string) {
 			cdsRespChannel, cancelCDSWatch := orchestrator.CreateWatch(transport.NewRequestV3(&gcpReq2))
 			assert.NotNil(t, cdsRespChannel)
 
-			listener := &v2.Listener{
+			listener := &listenerv3.Listener{
 				Name: "lds resource",
 			}
 			listenerAny, err := any.New(listener)
@@ -989,7 +990,7 @@ func testAdminServerClearCacheHelperV3(t *testing.T, urls []string) {
 			assert.NoError(t, err)
 			assert.Equal(t, &resp, gotDiscoveryResponse)
 
-			cluster := &v2.Cluster{
+			cluster := &clusterv3.Cluster{
 				Name: "cds resource",
 			}
 			clusterAny, err := any.New(cluster)
