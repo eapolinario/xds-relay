@@ -508,7 +508,7 @@ func TestNACKRequest(t *testing.T) {
 
 	// Verify that an upstream update causes a response
 	mockResponse.VersionInfo = "2"
-	upstreamResponseChannel <- transport.NewResponseV2(&mockRequest, &mockResponse)
+	upstreamResponseChannel <- transport.NewResponseV2(&req, &mockResponse)
 
 	gotResponse := <-respChannel.GetChannel().V2
 	version, err := gotResponse.GetVersion()
