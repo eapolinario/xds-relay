@@ -21,15 +21,10 @@ import (
 
 	"github.com/envoyproxy/xds-relay/internal/pkg/log"
 
-	core "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
-	gcpcachev2 "github.com/envoyproxy/go-control-plane/pkg/cache/v2"
 	gcpcachev3 "github.com/envoyproxy/go-control-plane/pkg/cache/v3"
-	gcpserverv2 "github.com/envoyproxy/go-control-plane/pkg/server/v2"
 	gcpserverv3 "github.com/envoyproxy/go-control-plane/pkg/server/v3"
 	gcptest "github.com/envoyproxy/go-control-plane/pkg/test"
-	gcpresourcev2 "github.com/envoyproxy/go-control-plane/pkg/test/resource/v2"
 	gcpresourcev3 "github.com/envoyproxy/go-control-plane/pkg/test/resource/v3"
-	gcptestv2 "github.com/envoyproxy/go-control-plane/pkg/test/v2"
 	gcptestv3 "github.com/envoyproxy/go-control-plane/pkg/test/v3"
 	"github.com/envoyproxy/xds-relay/internal/app/server"
 	yamlproto "github.com/envoyproxy/xds-relay/internal/pkg/util/yamlproto"
@@ -73,42 +68,34 @@ func TestSnapshotCacheSingleEnvoyAndXdsRelayServer(t *testing.T) {
 	go runUpstream(ctx, httpServicePort)
 
 	// Mimic a management server using go-control-plane's snapshot cache.
-	configv2, configv3, signalv2, signalv3 := startSnapshotCache(ctx, managementServerPort)
+	configv3, signalv3 := startSnapshotCache(ctx, managementServerPort)
 
 	// Start xds-relay server.
 	startXdsRelayServer(ctx, cancelFunc, xdsRelayBootstrap, keyerConfiguration)
 
-	for _, version := range []core.ApiVersion{core.ApiVersion_V2, core.ApiVersion_V3} {
-		t.Run(version.String(), func(t *testing.T) {
-			// Start envoy and return a bytes buffer containing the envoy logs.
-			var signal chan struct{}
-			if version == core.ApiVersion_V2 {
-				signal = signalv2
-			} else {
-				signal = signalv3
-			}
-			envoyLogsBuffer, pid := startEnvoy(ctx, getEnvoyBootstrap(version), signal)
+	t.Run("V3", func(t *testing.T) {
+		// Start envoy and return a bytes buffer containing the envoy logs.
+		envoyLogsBuffer, pid := startEnvoy(ctx, "./testdata/envoy_bootstrap_v3.yaml", signalv3)
 
-			for i := 0; i < nUpdates; i++ {
-				setSnapshot(ctx, i, version, configv2, configv3)
+		for i := 0; i < nUpdates; i++ {
+			setSnapshot(ctx, i, configv3)
 
-				g.Eventually(func() (int, int) {
-					ok, failed := callLocalService(envoyListenerPort, nListeners)
-					testLogger.Info(ctx, "asserting envoy listeners configured: ok %v, failed %v", ok, failed)
-					return ok, failed
-				}, 1*time.Second, 100*time.Millisecond).Should(gomega.Equal(nListeners))
-			}
+			g.Eventually(func() (int, int) {
+				ok, failed := callLocalService(envoyListenerPort, nListeners)
+				testLogger.Info(ctx, "asserting envoy listeners configured: ok %v, failed %v", ok, failed)
+				return ok, failed
+			}, 1*time.Second, 100*time.Millisecond).Should(gomega.Equal(nListeners))
+		}
 
-			// If envoy never starts, the buffer is empty
-			assert.NotEmpty(t, envoyLogsBuffer.String())
-			// TODO(https://github.com/envoyproxy/xds-relay/issues/66): figure out a way to only only copy
-			// envoy logs in case of failures.
-			testLogger.With("envoy_logs", envoyLogsBuffer.String()).Debug(ctx, "captured envoy logs")
+		// If envoy never starts, the buffer is empty
+		assert.NotEmpty(t, envoyLogsBuffer.String())
+		// TODO(https://github.com/envoyproxy/xds-relay/issues/66): figure out a way to only only copy
+		// envoy logs in case of failures.
+		testLogger.With("envoy_logs", envoyLogsBuffer.String()).Debug(ctx, "captured envoy logs")
 
-			err := stopEnvoy(ctx, pid)
-			assert.NoError(t, err)
-		})
-	}
+		err := stopEnvoy(ctx, pid)
+		assert.NoError(t, err)
+	})
 
 	verifyWebOffAndWebOn(t)
 }
@@ -246,81 +233,41 @@ func verifyEndpoint(t *testing.T, url string, method string, expectStatus int) e
 func setSnapshot(
 	ctx context.Context,
 	updateIndex int,
-	xdsVersion core.ApiVersion,
-	configv2 gcpcachev2.SnapshotCache,
 	configv3 gcpcachev3.SnapshotCache) {
-	switch xdsVersion {
-	case core.ApiVersion_V2:
-		snapshotConfig := gcpresourcev2.TestSnapshot{
-			Xds:              "xds",
-			UpstreamPort:     uint32(httpServicePort),
-			BasePort:         uint32(envoyListenerPort),
-			NumClusters:      nClusters,
-			NumHTTPListeners: nListeners,
-		}
-		// Bumping the snapshot version mimics new management server configuration.
-		snapshotConfig.Version = fmt.Sprintf("v%d", updateIndex)
-		testLogger.Info(ctx, "updating snapshots to version: %v", snapshotConfig.Version)
-
-		snapshot := snapshotConfig.Generate()
-		if err := snapshot.Consistent(); err != nil {
-			testLogger.Fatal(ctx, "snapshot inconsistency: %+v", snapshot)
-		}
-		err := configv2.SetSnapshot("envoy-1", snapshot)
-		if err != nil {
-			testLogger.Fatal(ctx, "set snapshot error %q for %+v", err, snapshot)
-		}
-	case core.ApiVersion_V3:
-		snapshotConfig := gcpresourcev3.TestSnapshot{
-			Xds:              "xds",
-			UpstreamPort:     uint32(httpServicePort),
-			BasePort:         uint32(envoyListenerPort),
-			NumClusters:      nClusters,
-			NumHTTPListeners: nListeners,
-		}
-		// Bumping the snapshot version mimics new management server configuration.
-		snapshotConfig.Version = fmt.Sprintf("v%d", updateIndex)
-		testLogger.Info(ctx, "updating snapshots to version: %v", snapshotConfig.Version)
-
-		snapshot := snapshotConfig.Generate()
-		if err := snapshot.Consistent(); err != nil {
-			testLogger.Fatal(ctx, "snapshot inconsistency: %+v", snapshot)
-		}
-		err := configv3.SetSnapshot("envoy-1", snapshot)
-		if err != nil {
-			testLogger.Fatal(ctx, "set snapshot error %q for %+v", err, snapshot)
-		}
+	snapshotConfig := gcpresourcev3.TestSnapshot{
+		Xds:              "xds",
+		UpstreamPort:     uint32(httpServicePort),
+		BasePort:         uint32(envoyListenerPort),
+		NumClusters:      nClusters,
+		NumHTTPListeners: nListeners,
 	}
-}
+	// Bumping the snapshot version mimics new management server configuration.
+	snapshotConfig.Version = fmt.Sprintf("v%d", updateIndex)
+	testLogger.Info(ctx, "updating snapshots to version: %v", snapshotConfig.Version)
 
-func getEnvoyBootstrap(version core.ApiVersion) string {
-	switch version {
-	case core.ApiVersion_V2:
-		return "./testdata/envoy_bootstrap.yaml"
-	case core.ApiVersion_V3:
-		return "./testdata/envoy_bootstrap_v3.yaml"
-	default:
-		return ""
+	snapshot := snapshotConfig.Generate()
+	if err := snapshot.Consistent(); err != nil {
+		testLogger.Fatal(ctx, "snapshot inconsistency: %+v", snapshot)
+	}
+	err := configv3.SetSnapshot(ctx, "envoy-1", snapshot)
+	if err != nil {
+		testLogger.Fatal(ctx, "set snapshot error %q for %+v", err, snapshot)
 	}
 }
 
 func startSnapshotCache(
 	ctx context.Context,
-	port uint) (gcpcachev2.SnapshotCache, gcpcachev3.SnapshotCache, chan struct{}, chan struct{}) {
+	port uint) (gcpcachev3.SnapshotCache, chan struct{}) {
 	// Create a cache
-	signalv2 := make(chan struct{})
 	signalv3 := make(chan struct{})
-	cbv2 := &gcptestv2.Callbacks{Signal: signalv2}
 	cbv3 := &gcptestv3.Callbacks{Signal: signalv3}
-	configv2 := gcpcachev2.NewSnapshotCache(false, gcpcachev2.IDHash{}, gcpLogger{logger: testLogger.Named("snapshotv2")})
 	configv3 := gcpcachev3.NewSnapshotCache(false, gcpcachev3.IDHash{}, gcpLogger{logger: testLogger.Named("snapshotv3")})
-	srv2 := gcpserverv2.NewServer(ctx, configv2, cbv2)
 	srv3 := gcpserverv3.NewServer(ctx, configv3, cbv3)
 
 	// Start up a gRPC-based management server.
-	go gcptest.RunManagementServer(ctx, srv2, srv3, port)
+	go gcptest.RunManagementServer(ctx, srv3, port)
 
-	return configv2, configv3, signalv2, signalv3
+	return configv3, signalv3
 }
 
 func startXdsRelayServer(ctx context.Context, cancel context.CancelFunc, bootstrapConfigFilePath string,

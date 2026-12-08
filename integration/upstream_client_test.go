@@ -17,17 +17,16 @@ import (
 	"github.com/uber-go/tally/v4"
 	"google.golang.org/grpc/connectivity"
 
-	gcpcachev2 "github.com/envoyproxy/go-control-plane/pkg/cache/v2"
-	"github.com/envoyproxy/go-control-plane/pkg/resource/v2"
-	gcpserverv2 "github.com/envoyproxy/go-control-plane/pkg/server/v2"
+	gcpcachev3 "github.com/envoyproxy/go-control-plane/pkg/cache/v3"
+	"github.com/envoyproxy/go-control-plane/pkg/resource/v3"
 	gcpserverv3 "github.com/envoyproxy/go-control-plane/pkg/server/v3"
 	gcptest "github.com/envoyproxy/go-control-plane/pkg/test"
-	resourcev2 "github.com/envoyproxy/go-control-plane/pkg/test/resource/v2"
-	gcptestv2 "github.com/envoyproxy/go-control-plane/pkg/test/v2"
+	resourcev3 "github.com/envoyproxy/go-control-plane/pkg/test/resource/v3"
+	gcptestv3 "github.com/envoyproxy/go-control-plane/pkg/test/v3"
 	"github.com/stretchr/testify/assert"
 
-	v2 "github.com/envoyproxy/go-control-plane/envoy/api/v2"
-	corev2 "github.com/envoyproxy/go-control-plane/envoy/api/v2/core"
+	corev3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
+	discoveryv3 "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
 	"github.com/envoyproxy/xds-relay/internal/app/transport"
 	"github.com/envoyproxy/xds-relay/internal/app/upstream"
 	"github.com/envoyproxy/xds-relay/internal/pkg/log"
@@ -44,10 +43,10 @@ func TestXdsClientGetsIncrementalResponsesFromUpstreamServer(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	snapshotsv2, configv2 := createSnapshotCache(updates, log.MockLogger)
-	cb := gcptestv2.Callbacks{Signal: make(chan struct{})}
+	snapshotsv3, configv3 := createSnapshotCache(updates, log.MockLogger)
+	cb := gcptestv3.Callbacks{Signal: make(chan struct{})}
 	scope := stats.NewMockScope("mock")
-	respCh, _, err := setup(ctx, false, log.MockLogger, scope, snapshotsv2, configv2, &cb)
+	respCh, _, err := setup(ctx, false, log.MockLogger, scope, snapshotsv3, configv3, &cb)
 	if err != nil {
 		assert.Fail(t, "Setup failed: %s", err.Error())
 		return
@@ -73,7 +72,7 @@ func TestXdsClientGetsIncrementalResponsesFromUpstreamServer(t *testing.T) {
 		}
 	}()
 
-	sendResponses(ctx, log.MockLogger, updates, snapshotsv2, configv2)
+	sendResponses(ctx, log.MockLogger, updates, snapshotsv3, configv3)
 	wg.Wait()
 
 	timeoutCtx, timeoutCtxCancel := context.WithTimeout(ctx, 10*time.Second)
@@ -94,9 +93,9 @@ func TestXdsClientShutdownShouldCloseTheResponseChannel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	snapshotsv2, configv2 := createSnapshotCache(updates, log.MockLogger)
-	cb := gcptestv2.Callbacks{Signal: make(chan struct{})}
-	respCh, shutdown, err := setup(ctx, false, log.MockLogger, stats.NewMockScope("mock"), snapshotsv2, configv2, &cb)
+	snapshotsv3, configv3 := createSnapshotCache(updates, log.MockLogger)
+	cb := gcptestv3.Callbacks{Signal: make(chan struct{})}
+	respCh, shutdown, err := setup(ctx, false, log.MockLogger, stats.NewMockScope("mock"), snapshotsv3, configv3, &cb)
 	if err != nil {
 		assert.Fail(t, "Setup failed: %s", err.Error())
 		return
@@ -113,7 +112,7 @@ func TestXdsClientShutdownShouldCloseTheResponseChannel(t *testing.T) {
 		}
 	}()
 
-	sendResponses(ctx, log.MockLogger, updates, snapshotsv2, configv2)
+	sendResponses(ctx, log.MockLogger, updates, snapshotsv3, configv3)
 	shutdown()
 	wg.Wait()
 }
@@ -121,10 +120,10 @@ func TestXdsClientShutdownShouldCloseTheResponseChannel(t *testing.T) {
 func TestServerShutdownShouldCloseResponseChannel(t *testing.T) {
 	serverCtx, cancel := context.WithCancel(context.Background())
 
-	snapshotsv2, configv2 := createSnapshotCache(updates, log.MockLogger)
-	cb := gcptestv2.Callbacks{Signal: make(chan struct{})}
+	snapshotsv3, configv3 := createSnapshotCache(updates, log.MockLogger)
+	cb := gcptestv3.Callbacks{Signal: make(chan struct{})}
 	scope := stats.NewMockScope("mock")
-	respCh, _, err := setup(serverCtx, true, log.MockLogger, scope, snapshotsv2, configv2, &cb)
+	respCh, _, err := setup(serverCtx, true, log.MockLogger, scope, snapshotsv3, configv3, &cb)
 	if err != nil {
 		assert.Fail(t, "Setup failed: %s", err.Error())
 		cancel()
@@ -145,7 +144,7 @@ func TestServerShutdownShouldCloseResponseChannel(t *testing.T) {
 		}
 	}()
 
-	sendResponses(serverCtx, log.MockLogger, updates, snapshotsv2, configv2)
+	sendResponses(serverCtx, log.MockLogger, updates, snapshotsv3, configv3)
 	cancel()
 	wg.Wait()
 	verifyConnectivityLevel(t, scope, connectivity.TransientFailure)
@@ -155,10 +154,10 @@ func TestClientContextCancellationShouldCloseAllResponseChannels(t *testing.T) {
 	serverCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	snapshotsv2, configv2 := createSnapshotCache(updates, log.MockLogger)
-	cb := gcptestv2.Callbacks{Signal: make(chan struct{})}
+	snapshotsv3, configv3 := createSnapshotCache(updates, log.MockLogger)
+	cb := gcptestv3.Callbacks{Signal: make(chan struct{})}
 	scope := stats.NewMockScope("mock")
-	_, _, err := setup(serverCtx, false, log.MockLogger, scope, snapshotsv2, configv2, &cb)
+	_, _, err := setup(serverCtx, false, log.MockLogger, scope, snapshotsv3, configv3, &cb)
 	if err != nil {
 		assert.Fail(t, "Setup failed: %s", err.Error())
 		return
@@ -172,15 +171,15 @@ func TestClientContextCancellationShouldCloseAllResponseChannels(t *testing.T) {
 		log.MockLogger,
 		stats.NewMockScope("mock"),
 	)
-	respCh1, _ := client.OpenStream(transport.NewRequestV2(&v2.DiscoveryRequest{
+	respCh1, _ := client.OpenStream(transport.NewRequestV3(&discoveryv3.DiscoveryRequest{
 		TypeUrl: resource.ClusterType,
-		Node: &corev2.Node{
+		Node: &corev3.Node{
 			Id: nodeID,
 		},
 	}), "aggregated_key")
-	respCh2, _ := client.OpenStream(transport.NewRequestV2(&v2.DiscoveryRequest{
+	respCh2, _ := client.OpenStream(transport.NewRequestV3(&discoveryv3.DiscoveryRequest{
 		TypeUrl: resource.ClusterType,
-		Node: &corev2.Node{
+		Node: &corev3.Node{
 			Id: nodeID,
 		},
 	}), "aggregated_key")
@@ -205,7 +204,7 @@ func TestClientContextCancellationShouldCloseAllResponseChannels(t *testing.T) {
 		}
 	}()
 
-	sendResponses(serverCtx, log.MockLogger, updates, snapshotsv2, configv2)
+	sendResponses(serverCtx, log.MockLogger, updates, snapshotsv3, configv3)
 	clientCancel()
 	wg.Wait()
 
@@ -217,15 +216,14 @@ func setup(
 	useServerCtx bool,
 	logger log.Logger,
 	scope tally.Scope,
-	snapshotv2 resourcev2.TestSnapshot,
-	configv2 gcpcachev2.SnapshotCache,
-	cb *gcptestv2.Callbacks,
+	snapshotv3 resourcev3.TestSnapshot,
+	configv3 gcpcachev3.SnapshotCache,
+	cb *gcptestv3.Callbacks,
 ) (<-chan transport.Response, func(), error) {
-	srv2 := gcpserverv2.NewServer(ctx, configv2, cb)
-	srv3 := gcpserverv3.NewServer(ctx, nil, nil)
+	srv3 := gcpserverv3.NewServer(ctx, configv3, cb)
 
 	// Start the origin server
-	go gcptest.RunManagementServer(ctx, srv2, srv3, originServerPort)
+	go gcptest.RunManagementServer(ctx, srv3, originServerPort)
 
 	xdsrelayCtx := context.Background()
 	if useServerCtx {
@@ -243,9 +241,9 @@ func setup(
 		return nil, nil, err
 	}
 
-	respCh, shutdown := client.OpenStream(transport.NewRequestV2(&v2.DiscoveryRequest{
+	respCh, shutdown := client.OpenStream(transport.NewRequestV3(&discoveryv3.DiscoveryRequest{
 		TypeUrl: resource.ClusterType,
-		Node: &corev2.Node{
+		Node: &corev3.Node{
 			Id: nodeID,
 		},
 	}), "aggregated_key")
@@ -265,8 +263,8 @@ func sendResponses(
 	ctx context.Context,
 	logger log.Logger,
 	updates int,
-	snapshot resourcev2.TestSnapshot,
-	cache gcpcachev2.SnapshotCache,
+	snapshot resourcev3.TestSnapshot,
+	cache gcpcachev3.SnapshotCache,
 ) {
 	for i := 0; i < updates; i++ {
 		snapshot.Version = fmt.Sprintf("v%d", i)
@@ -274,7 +272,7 @@ func sendResponses(
 		if err := newSnapshot.Consistent(); err != nil {
 			logger.Error(ctx, "snapshot inconsistency: %+v\n", newSnapshot)
 		}
-		err := cache.SetSnapshot(nodeID, newSnapshot)
+		err := cache.SetSnapshot(ctx, nodeID, newSnapshot)
 		if err != nil {
 			logger.Error(ctx, "snapshot error %q for %+v\n", err, newSnapshot)
 			os.Exit(1)
@@ -282,13 +280,13 @@ func sendResponses(
 	}
 }
 
-func createSnapshotCache(updates int, logger log.Logger) (resourcev2.TestSnapshot, gcpcachev2.SnapshotCache) {
-	return resourcev2.TestSnapshot{
+func createSnapshotCache(updates int, logger log.Logger) (resourcev3.TestSnapshot, gcpcachev3.SnapshotCache) {
+	return resourcev3.TestSnapshot{
 		Xds:          "xds",
 		UpstreamPort: 18080,
 		BasePort:     9000,
 		NumClusters:  updates,
-	}, gcpcachev2.NewSnapshotCache(false, gcpcachev2.IDHash{}, gcpLogger{logger: logger})
+	}, gcpcachev3.NewSnapshotCache(false, gcpcachev3.IDHash{}, gcpLogger{logger: logger})
 }
 
 func getConnectivityGauge(scope tally.TestScope, gauge chan float64) {

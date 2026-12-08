@@ -1,6 +1,10 @@
 # xds-relay
 Caching, aggregation, and relaying for xDS compliant clients and origin servers
 
+The relay supports state-of-the-world xDS v3 only; v2, delta xDS, and fetch
+are not supported. With the updated Envoy API, admin cache dumps may include
+the additional null `ListenerSpecifier` field on listener resources.
+
 ## Contact
 
 * [Slack](https://envoyproxy.slack.com/): Slack, to get invited go [here](https://envoyslack.cncf.io).
