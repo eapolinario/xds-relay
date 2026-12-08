@@ -23,6 +23,7 @@ jobs:
         run: make build-e2e-tests-docker-image
       - name: Run isolated Envoy end-to-end tests
         run: |
+          make setup
           docker run --rm --network none \
             --mount type=bind,src="${{ github.workspace }}",dst=/xds-relay,readonly \
             --mount type=bind,src="$(go env GOMODCACHE)",dst=/go/pkg/mod,readonly \
