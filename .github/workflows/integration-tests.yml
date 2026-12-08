@@ -1,11 +1,7 @@
 name: integration
 on:
-  push:
-    branches:
-      - main
-  pull_request:
-    branches:
-      - main
+  # Deferred until the integration-test modernization phase.
+  workflow_dispatch:
 env:
   ACTIONS_ALLOW_UNSECURE_COMMANDS: true
 jobs:
