@@ -2,8 +2,19 @@
 Caching, aggregation, and relaying for xDS compliant clients and origin servers
 
 The relay supports state-of-the-world xDS v3 only; v2, delta xDS, and fetch
-are not supported. With the updated Envoy API, admin cache dumps may include
-the additional null `ListenerSpecifier` field on listener resources.
+are not supported. This is a compatibility break: the current
+`go-control-plane` release no longer includes the v2 server/cache APIs, so
+upgrading it while retaining v2 service support would require keeping the old
+dependency line or writing a separate v2 server adapter.
+
+Before upgrading a deployment, move Envoy clients and management-server
+configuration to xDS v3. For example, use the v3 resource URLs
+`type.googleapis.com/envoy.config.cluster.v3.Cluster` and
+`type.googleapis.com/envoy.config.listener.v3.Listener`, and set the Envoy
+bootstrap's resource and transport API versions to `V3`. Delta xDS and REST
+fetch are also not relay-supported; use state-of-the-world streaming services.
+With the updated Envoy API, admin cache dumps may include the additional null
+`ListenerSpecifier` field on listener resources.
 
 ## Contact
 
