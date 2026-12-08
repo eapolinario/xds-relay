@@ -88,10 +88,8 @@ func TestOpenStreamShouldReturnNonEmptyResponseChannelV3(t *testing.T) {
 
 func TestOpenStreamShouldSendTheFirstRequestToOriginServerV3(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	var message *discoveryv3.DiscoveryRequest
 	responseChan := make(chan *discoveryv3.DiscoveryResponse)
-	wait := make(chan bool)
-	first := true
+	messages := make(chan *discoveryv3.DiscoveryRequest, 1)
 	client := NewMockV3(
 		ctx,
 		CallOptions{
@@ -104,10 +102,9 @@ func TestOpenStreamShouldSendTheFirstRequestToOriginServerV3(t *testing.T) {
 		responseChan,
 		responseChan,
 		func(m interface{}) error {
-			message = m.(*discoveryv3.DiscoveryRequest)
-			if first {
-				close(wait)
-				first = false
+			select {
+			case messages <- m.(*discoveryv3.DiscoveryRequest):
+			default:
 			}
 			return nil
 		},
@@ -120,7 +117,7 @@ func TestOpenStreamShouldSendTheFirstRequestToOriginServerV3(t *testing.T) {
 			TypeUrl: resourcev3.ListenerType,
 			Node:    node,
 		}), "aggregated_key")
-	<-wait
+	message := <-messages
 	assert.NotNil(t, message)
 	assert.Equal(t, message.GetNode(), node)
 	assert.Equal(t, message.GetTypeUrl(), resourcev3.ListenerType)
@@ -132,10 +129,8 @@ func TestOpenStreamShouldSendTheFirstRequestToOriginServerV3(t *testing.T) {
 
 func TestOpenStreamShouldClearNackFromRequestInTheFirstRequestToOriginServerV3(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	var message *discoveryv3.DiscoveryRequest
 	responseChan := make(chan *discoveryv3.DiscoveryResponse)
-	wait := make(chan bool)
-	first := true
+	messages := make(chan *discoveryv3.DiscoveryRequest, 1)
 	client := NewMockV3(
 		ctx,
 		CallOptions{
@@ -148,10 +143,9 @@ func TestOpenStreamShouldClearNackFromRequestInTheFirstRequestToOriginServerV3(t
 		responseChan,
 		responseChan,
 		func(m interface{}) error {
-			message = m.(*discoveryv3.DiscoveryRequest)
-			if first {
-				close(wait)
-				first = false
+			select {
+			case messages <- m.(*discoveryv3.DiscoveryRequest):
+			default:
 			}
 			return nil
 		},
@@ -165,7 +159,7 @@ func TestOpenStreamShouldClearNackFromRequestInTheFirstRequestToOriginServerV3(t
 			Node:        node,
 			ErrorDetail: &status.Status{Message: "message", Code: 1},
 		}), "aggregated_key")
-	<-wait
+	message := <-messages
 	assert.NotNil(t, message)
 	assert.Equal(t, message.GetNode(), node)
 	assert.Equal(t, message.GetTypeUrl(), resourcev3.ListenerType)
@@ -211,21 +205,18 @@ func TestOpenStreamShouldRetryIfSendFailsV3(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	responseChan := make(chan *discoveryv3.DiscoveryResponse)
 	sendError := fmt.Errorf("")
-	errResp := true
+	var sent atomic.Bool
 	response := &discoveryv3.DiscoveryResponse{}
 	scope := stats.NewMockScope("mock")
 	client := createMockClientWithResponseV3(ctx, time.Second, 0*time.Second, responseChan, func(m interface{}) error {
-		if errResp {
-			errResp = false
+		if sent.CompareAndSwap(false, true) {
 			return sendError
 		}
 		select {
 		case <-ctx.Done():
-			return nil
-		default:
-			responseChan <- response
-			return nil
+		case responseChan <- response:
 		}
+		return nil
 	}, scope)
 
 	resp, done := client.OpenStream(
@@ -239,9 +230,7 @@ func TestOpenStreamShouldRetryIfSendFailsV3(t *testing.T) {
 
 	done()
 	cancel()
-	blockUntilClean(resp, func() {
-		close(responseChan)
-	})
+	blockUntilClean(resp, func() {})
 }
 
 func TestOpenStreamShouldSendTheResponseOnTheChannelV3(t *testing.T) {
@@ -251,11 +240,9 @@ func TestOpenStreamShouldSendTheResponseOnTheChannelV3(t *testing.T) {
 	client := createMockClientWithResponseV3(ctx, time.Second, 0*time.Second, responseChan, func(m interface{}) error {
 		select {
 		case <-ctx.Done():
-			return nil
-		default:
-			responseChan <- response
-			return nil
+		case responseChan <- response:
 		}
+		return nil
 	}, stats.NewMockScope("mock"))
 
 	resp, done := client.OpenStream(
@@ -269,9 +256,7 @@ func TestOpenStreamShouldSendTheResponseOnTheChannelV3(t *testing.T) {
 
 	done()
 	cancel()
-	blockUntilClean(resp, func() {
-		close(responseChan)
-	})
+	blockUntilClean(resp, func() {})
 }
 
 func TestOpenStreamShouldSendTheNextRequestWithUpdatedVersionAndNonceV3(t *testing.T) {
@@ -319,9 +304,7 @@ func TestOpenStreamShouldSendTheNextRequestWithUpdatedVersionAndNonceV3(t *testi
 
 	done()
 	cancel()
-	blockUntilClean(resp, func() {
-		close(responseChan)
-	})
+	blockUntilClean(resp, func() {})
 }
 
 func TestOpenStreamShouldRetryWhenSendMsgBlocksV3(t *testing.T) {
@@ -337,11 +320,9 @@ func TestOpenStreamShouldRetryWhenSendMsgBlocksV3(t *testing.T) {
 		}
 		select {
 		case <-ctx.Done():
-			return nil
-		default:
-			responseChan <- response2
-			return nil
+		case responseChan <- response2:
 		}
+		return nil
 	}, stats.NewMockScope("mock"))
 
 	respCh, done := client.OpenStream(transport.NewRequestV3(&discoveryv3.DiscoveryRequest{
