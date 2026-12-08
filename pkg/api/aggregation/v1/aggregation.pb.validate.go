@@ -11,11 +11,12 @@ import (
 	"net/mail"
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
 
-	"github.com/golang/protobuf/ptypes"
+	"google.golang.org/protobuf/types/known/anypb"
 )
 
 // ensure the imports are used
@@ -30,31 +31,66 @@ var (
 	_ = time.Duration(0)
 	_ = (*url.URL)(nil)
 	_ = (*mail.Address)(nil)
-	_ = ptypes.DynamicAny{}
+	_ = anypb.Any{}
+	_ = sort.Sort
 )
-
-// define the regex for a UUID once up-front
-var _aggregation_uuidPattern = regexp.MustCompile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
 // Validate checks the field values on KeyerConfiguration with the rules
 // defined in the proto definition for this message. If any rules are
-// violated, an error is returned.
+// violated, the first error encountered is returned, or nil if there are no violations.
 func (m *KeyerConfiguration) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on KeyerConfiguration with the rules
+// defined in the proto definition for this message. If any rules are
+// violated, the result is a list of violation errors wrapped in
+// KeyerConfigurationMultiError, or nil if none found.
+func (m *KeyerConfiguration) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *KeyerConfiguration) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
 
+	var errors []error
+
 	if len(m.GetFragments()) < 1 {
-		return KeyerConfigurationValidationError{
+		err := KeyerConfigurationValidationError{
 			field:  "Fragments",
 			reason: "value must contain at least 1 item(s)",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
 	}
 
 	for idx, item := range m.GetFragments() {
 		_, _ = idx, item
 
-		if v, ok := interface{}(item).(interface{ Validate() error }); ok {
+		if all {
+			switch v := interface{}(item).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, KeyerConfigurationValidationError{
+						field:  fmt.Sprintf("Fragments[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, KeyerConfigurationValidationError{
+						field:  fmt.Sprintf("Fragments[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(item).(interface{ Validate() error }); ok {
 			if err := v.Validate(); err != nil {
 				return KeyerConfigurationValidationError{
 					field:  fmt.Sprintf("Fragments[%v]", idx),
@@ -66,8 +102,29 @@ func (m *KeyerConfiguration) Validate() error {
 
 	}
 
+	if len(errors) > 0 {
+		return KeyerConfigurationMultiError(errors)
+	}
+
 	return nil
 }
+
+// KeyerConfigurationMultiError is an error wrapping multiple validation errors
+// returned by KeyerConfiguration.ValidateAll() if the designated constraints
+// aren't met.
+type KeyerConfigurationMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m KeyerConfigurationMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m KeyerConfigurationMultiError) AllErrors() []error { return m }
 
 // KeyerConfigurationValidationError is the validation error returned by
 // KeyerConfiguration.Validate if the designated constraints aren't met.
@@ -126,31 +183,91 @@ var _ interface {
 } = KeyerConfigurationValidationError{}
 
 // Validate checks the field values on StringMatch with the rules defined in
-// the proto definition for this message. If any rules are violated, an error
-// is returned.
+// the proto definition for this message. If any rules are violated, the first
+// error encountered is returned, or nil if there are no violations.
 func (m *StringMatch) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on StringMatch with the rules defined in
+// the proto definition for this message. If any rules are violated, the
+// result is a list of violation errors wrapped in StringMatchMultiError, or
+// nil if none found.
+func (m *StringMatch) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *StringMatch) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
 
-	switch m.Type.(type) {
+	var errors []error
 
+	oneofTypePresent := false
+	switch v := m.Type.(type) {
 	case *StringMatch_ExactMatch:
+		if v == nil {
+			err := StringMatchValidationError{
+				field:  "Type",
+				reason: "oneof value cannot be a typed-nil",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
+		}
+		oneofTypePresent = true
 		// no validation rules for ExactMatch
-
 	case *StringMatch_RegexMatch:
+		if v == nil {
+			err := StringMatchValidationError{
+				field:  "Type",
+				reason: "oneof value cannot be a typed-nil",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
+		}
+		oneofTypePresent = true
 		// no validation rules for RegexMatch
-
 	default:
-		return StringMatchValidationError{
+		_ = v // ensures v is used
+	}
+	if !oneofTypePresent {
+		err := StringMatchValidationError{
 			field:  "Type",
 			reason: "value is required",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
 
+	if len(errors) > 0 {
+		return StringMatchMultiError(errors)
 	}
 
 	return nil
 }
+
+// StringMatchMultiError is an error wrapping multiple validation errors
+// returned by StringMatch.ValidateAll() if the designated constraints aren't met.
+type StringMatchMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m StringMatchMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m StringMatchMultiError) AllErrors() []error { return m }
 
 // StringMatchValidationError is the validation error returned by
 // StringMatch.Validate if the designated constraints aren't met.
@@ -207,16 +324,51 @@ var _ interface {
 } = StringMatchValidationError{}
 
 // Validate checks the field values on BoolMatch with the rules defined in the
-// proto definition for this message. If any rules are violated, an error is returned.
+// proto definition for this message. If any rules are violated, the first
+// error encountered is returned, or nil if there are no violations.
 func (m *BoolMatch) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on BoolMatch with the rules defined in
+// the proto definition for this message. If any rules are violated, the
+// result is a list of violation errors wrapped in BoolMatchMultiError, or nil
+// if none found.
+func (m *BoolMatch) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *BoolMatch) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
 
+	var errors []error
+
 	// no validation rules for ValueMatch
+
+	if len(errors) > 0 {
+		return BoolMatchMultiError(errors)
+	}
 
 	return nil
 }
+
+// BoolMatchMultiError is an error wrapping multiple validation errors returned
+// by BoolMatch.ValidateAll() if the designated constraints aren't met.
+type BoolMatchMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m BoolMatchMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m BoolMatchMultiError) AllErrors() []error { return m }
 
 // BoolMatchValidationError is the validation error returned by
 // BoolMatch.Validate if the designated constraints aren't met.
@@ -273,14 +425,47 @@ var _ interface {
 } = BoolMatchValidationError{}
 
 // Validate checks the field values on LocalityMatch with the rules defined in
-// the proto definition for this message. If any rules are violated, an error
-// is returned.
+// the proto definition for this message. If any rules are violated, the first
+// error encountered is returned, or nil if there are no violations.
 func (m *LocalityMatch) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on LocalityMatch with the rules defined
+// in the proto definition for this message. If any rules are violated, the
+// result is a list of violation errors wrapped in LocalityMatchMultiError, or
+// nil if none found.
+func (m *LocalityMatch) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *LocalityMatch) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
 
-	if v, ok := interface{}(m.GetRegion()).(interface{ Validate() error }); ok {
+	var errors []error
+
+	if all {
+		switch v := interface{}(m.GetRegion()).(type) {
+		case interface{ ValidateAll() error }:
+			if err := v.ValidateAll(); err != nil {
+				errors = append(errors, LocalityMatchValidationError{
+					field:  "Region",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		case interface{ Validate() error }:
+			if err := v.Validate(); err != nil {
+				errors = append(errors, LocalityMatchValidationError{
+					field:  "Region",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		}
+	} else if v, ok := interface{}(m.GetRegion()).(interface{ Validate() error }); ok {
 		if err := v.Validate(); err != nil {
 			return LocalityMatchValidationError{
 				field:  "Region",
@@ -290,7 +475,26 @@ func (m *LocalityMatch) Validate() error {
 		}
 	}
 
-	if v, ok := interface{}(m.GetZone()).(interface{ Validate() error }); ok {
+	if all {
+		switch v := interface{}(m.GetZone()).(type) {
+		case interface{ ValidateAll() error }:
+			if err := v.ValidateAll(); err != nil {
+				errors = append(errors, LocalityMatchValidationError{
+					field:  "Zone",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		case interface{ Validate() error }:
+			if err := v.Validate(); err != nil {
+				errors = append(errors, LocalityMatchValidationError{
+					field:  "Zone",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		}
+	} else if v, ok := interface{}(m.GetZone()).(interface{ Validate() error }); ok {
 		if err := v.Validate(); err != nil {
 			return LocalityMatchValidationError{
 				field:  "Zone",
@@ -300,7 +504,26 @@ func (m *LocalityMatch) Validate() error {
 		}
 	}
 
-	if v, ok := interface{}(m.GetSubZone()).(interface{ Validate() error }); ok {
+	if all {
+		switch v := interface{}(m.GetSubZone()).(type) {
+		case interface{ ValidateAll() error }:
+			if err := v.ValidateAll(); err != nil {
+				errors = append(errors, LocalityMatchValidationError{
+					field:  "SubZone",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		case interface{ Validate() error }:
+			if err := v.Validate(); err != nil {
+				errors = append(errors, LocalityMatchValidationError{
+					field:  "SubZone",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		}
+	} else if v, ok := interface{}(m.GetSubZone()).(interface{ Validate() error }); ok {
 		if err := v.Validate(); err != nil {
 			return LocalityMatchValidationError{
 				field:  "SubZone",
@@ -310,8 +533,29 @@ func (m *LocalityMatch) Validate() error {
 		}
 	}
 
+	if len(errors) > 0 {
+		return LocalityMatchMultiError(errors)
+	}
+
 	return nil
 }
+
+// LocalityMatchMultiError is an error wrapping multiple validation errors
+// returned by LocalityMatch.ValidateAll() if the designated constraints
+// aren't met.
+type LocalityMatchMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m LocalityMatchMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m LocalityMatchMultiError) AllErrors() []error { return m }
 
 // LocalityMatchValidationError is the validation error returned by
 // LocalityMatch.Validate if the designated constraints aren't met.
@@ -368,22 +612,60 @@ var _ interface {
 } = LocalityMatchValidationError{}
 
 // Validate checks the field values on PathSegment with the rules defined in
-// the proto definition for this message. If any rules are violated, an error
-// is returned.
+// the proto definition for this message. If any rules are violated, the first
+// error encountered is returned, or nil if there are no violations.
 func (m *PathSegment) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on PathSegment with the rules defined in
+// the proto definition for this message. If any rules are violated, the
+// result is a list of violation errors wrapped in PathSegmentMultiError, or
+// nil if none found.
+func (m *PathSegment) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *PathSegment) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
 
+	var errors []error
+
 	if utf8.RuneCountInString(m.GetKey()) < 1 {
-		return PathSegmentValidationError{
+		err := PathSegmentValidationError{
 			field:  "Key",
 			reason: "value length must be at least 1 runes",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	if len(errors) > 0 {
+		return PathSegmentMultiError(errors)
 	}
 
 	return nil
 }
+
+// PathSegmentMultiError is an error wrapping multiple validation errors
+// returned by PathSegment.ValidateAll() if the designated constraints aren't met.
+type PathSegmentMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m PathSegmentMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m PathSegmentMultiError) AllErrors() []error { return m }
 
 // PathSegmentValidationError is the validation error returned by
 // PathSegment.Validate if the designated constraints aren't met.
@@ -440,18 +722,62 @@ var _ interface {
 } = PathSegmentValidationError{}
 
 // Validate checks the field values on StructValueMatch with the rules defined
-// in the proto definition for this message. If any rules are violated, an
-// error is returned.
+// in the proto definition for this message. If any rules are violated, the
+// first error encountered is returned, or nil if there are no violations.
 func (m *StructValueMatch) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on StructValueMatch with the rules
+// defined in the proto definition for this message. If any rules are
+// violated, the result is a list of violation errors wrapped in
+// StructValueMatchMultiError, or nil if none found.
+func (m *StructValueMatch) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *StructValueMatch) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
 
-	switch m.Match.(type) {
+	var errors []error
 
+	oneofMatchPresent := false
+	switch v := m.Match.(type) {
 	case *StructValueMatch_StringMatch:
+		if v == nil {
+			err := StructValueMatchValidationError{
+				field:  "Match",
+				reason: "oneof value cannot be a typed-nil",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
+		}
+		oneofMatchPresent = true
 
-		if v, ok := interface{}(m.GetStringMatch()).(interface{ Validate() error }); ok {
+		if all {
+			switch v := interface{}(m.GetStringMatch()).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, StructValueMatchValidationError{
+						field:  "StringMatch",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, StructValueMatchValidationError{
+						field:  "StringMatch",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(m.GetStringMatch()).(interface{ Validate() error }); ok {
 			if err := v.Validate(); err != nil {
 				return StructValueMatchValidationError{
 					field:  "StringMatch",
@@ -462,8 +788,38 @@ func (m *StructValueMatch) Validate() error {
 		}
 
 	case *StructValueMatch_BoolMatch:
+		if v == nil {
+			err := StructValueMatchValidationError{
+				field:  "Match",
+				reason: "oneof value cannot be a typed-nil",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
+		}
+		oneofMatchPresent = true
 
-		if v, ok := interface{}(m.GetBoolMatch()).(interface{ Validate() error }); ok {
+		if all {
+			switch v := interface{}(m.GetBoolMatch()).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, StructValueMatchValidationError{
+						field:  "BoolMatch",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, StructValueMatchValidationError{
+						field:  "BoolMatch",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(m.GetBoolMatch()).(interface{ Validate() error }); ok {
 			if err := v.Validate(); err != nil {
 				return StructValueMatchValidationError{
 					field:  "BoolMatch",
@@ -474,15 +830,42 @@ func (m *StructValueMatch) Validate() error {
 		}
 
 	default:
-		return StructValueMatchValidationError{
+		_ = v // ensures v is used
+	}
+	if !oneofMatchPresent {
+		err := StructValueMatchValidationError{
 			field:  "Match",
 			reason: "value is required",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
 
+	if len(errors) > 0 {
+		return StructValueMatchMultiError(errors)
 	}
 
 	return nil
 }
+
+// StructValueMatchMultiError is an error wrapping multiple validation errors
+// returned by StructValueMatch.ValidateAll() if the designated constraints
+// aren't met.
+type StructValueMatchMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m StructValueMatchMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m StructValueMatchMultiError) AllErrors() []error { return m }
 
 // StructValueMatchValidationError is the validation error returned by
 // StructValueMatch.Validate if the designated constraints aren't met.
@@ -539,24 +922,61 @@ var _ interface {
 } = StructValueMatchValidationError{}
 
 // Validate checks the field values on NodeMetadataMatch with the rules defined
-// in the proto definition for this message. If any rules are violated, an
-// error is returned.
+// in the proto definition for this message. If any rules are violated, the
+// first error encountered is returned, or nil if there are no violations.
 func (m *NodeMetadataMatch) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on NodeMetadataMatch with the rules
+// defined in the proto definition for this message. If any rules are
+// violated, the result is a list of violation errors wrapped in
+// NodeMetadataMatchMultiError, or nil if none found.
+func (m *NodeMetadataMatch) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *NodeMetadataMatch) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
 
+	var errors []error
+
 	if len(m.GetPath()) < 1 {
-		return NodeMetadataMatchValidationError{
+		err := NodeMetadataMatchValidationError{
 			field:  "Path",
 			reason: "value must contain at least 1 item(s)",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
 	}
 
 	for idx, item := range m.GetPath() {
 		_, _ = idx, item
 
-		if v, ok := interface{}(item).(interface{ Validate() error }); ok {
+		if all {
+			switch v := interface{}(item).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, NodeMetadataMatchValidationError{
+						field:  fmt.Sprintf("Path[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, NodeMetadataMatchValidationError{
+						field:  fmt.Sprintf("Path[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(item).(interface{ Validate() error }); ok {
 			if err := v.Validate(); err != nil {
 				return NodeMetadataMatchValidationError{
 					field:  fmt.Sprintf("Path[%v]", idx),
@@ -569,13 +989,36 @@ func (m *NodeMetadataMatch) Validate() error {
 	}
 
 	if m.GetMatch() == nil {
-		return NodeMetadataMatchValidationError{
+		err := NodeMetadataMatchValidationError{
 			field:  "Match",
 			reason: "value is required",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
 	}
 
-	if v, ok := interface{}(m.GetMatch()).(interface{ Validate() error }); ok {
+	if all {
+		switch v := interface{}(m.GetMatch()).(type) {
+		case interface{ ValidateAll() error }:
+			if err := v.ValidateAll(); err != nil {
+				errors = append(errors, NodeMetadataMatchValidationError{
+					field:  "Match",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		case interface{ Validate() error }:
+			if err := v.Validate(); err != nil {
+				errors = append(errors, NodeMetadataMatchValidationError{
+					field:  "Match",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		}
+	} else if v, ok := interface{}(m.GetMatch()).(interface{ Validate() error }); ok {
 		if err := v.Validate(); err != nil {
 			return NodeMetadataMatchValidationError{
 				field:  "Match",
@@ -585,8 +1028,29 @@ func (m *NodeMetadataMatch) Validate() error {
 		}
 	}
 
+	if len(errors) > 0 {
+		return NodeMetadataMatchMultiError(errors)
+	}
+
 	return nil
 }
+
+// NodeMetadataMatchMultiError is an error wrapping multiple validation errors
+// returned by NodeMetadataMatch.ValidateAll() if the designated constraints
+// aren't met.
+type NodeMetadataMatchMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m NodeMetadataMatchMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m NodeMetadataMatchMultiError) AllErrors() []error { return m }
 
 // NodeMetadataMatchValidationError is the validation error returned by
 // NodeMetadataMatch.Validate if the designated constraints aren't met.
@@ -645,18 +1109,62 @@ var _ interface {
 } = NodeMetadataMatchValidationError{}
 
 // Validate checks the field values on MatchPredicate with the rules defined in
-// the proto definition for this message. If any rules are violated, an error
-// is returned.
+// the proto definition for this message. If any rules are violated, the first
+// error encountered is returned, or nil if there are no violations.
 func (m *MatchPredicate) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on MatchPredicate with the rules defined
+// in the proto definition for this message. If any rules are violated, the
+// result is a list of violation errors wrapped in MatchPredicateMultiError,
+// or nil if none found.
+func (m *MatchPredicate) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *MatchPredicate) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
 
-	switch m.Type.(type) {
+	var errors []error
 
+	oneofTypePresent := false
+	switch v := m.Type.(type) {
 	case *MatchPredicate_AndMatch:
+		if v == nil {
+			err := MatchPredicateValidationError{
+				field:  "Type",
+				reason: "oneof value cannot be a typed-nil",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
+		}
+		oneofTypePresent = true
 
-		if v, ok := interface{}(m.GetAndMatch()).(interface{ Validate() error }); ok {
+		if all {
+			switch v := interface{}(m.GetAndMatch()).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, MatchPredicateValidationError{
+						field:  "AndMatch",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, MatchPredicateValidationError{
+						field:  "AndMatch",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(m.GetAndMatch()).(interface{ Validate() error }); ok {
 			if err := v.Validate(); err != nil {
 				return MatchPredicateValidationError{
 					field:  "AndMatch",
@@ -667,8 +1175,38 @@ func (m *MatchPredicate) Validate() error {
 		}
 
 	case *MatchPredicate_OrMatch:
+		if v == nil {
+			err := MatchPredicateValidationError{
+				field:  "Type",
+				reason: "oneof value cannot be a typed-nil",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
+		}
+		oneofTypePresent = true
 
-		if v, ok := interface{}(m.GetOrMatch()).(interface{ Validate() error }); ok {
+		if all {
+			switch v := interface{}(m.GetOrMatch()).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, MatchPredicateValidationError{
+						field:  "OrMatch",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, MatchPredicateValidationError{
+						field:  "OrMatch",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(m.GetOrMatch()).(interface{ Validate() error }); ok {
 			if err := v.Validate(); err != nil {
 				return MatchPredicateValidationError{
 					field:  "OrMatch",
@@ -679,8 +1217,38 @@ func (m *MatchPredicate) Validate() error {
 		}
 
 	case *MatchPredicate_NotMatch:
+		if v == nil {
+			err := MatchPredicateValidationError{
+				field:  "Type",
+				reason: "oneof value cannot be a typed-nil",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
+		}
+		oneofTypePresent = true
 
-		if v, ok := interface{}(m.GetNotMatch()).(interface{ Validate() error }); ok {
+		if all {
+			switch v := interface{}(m.GetNotMatch()).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, MatchPredicateValidationError{
+						field:  "NotMatch",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, MatchPredicateValidationError{
+						field:  "NotMatch",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(m.GetNotMatch()).(interface{ Validate() error }); ok {
 			if err := v.Validate(); err != nil {
 				return MatchPredicateValidationError{
 					field:  "NotMatch",
@@ -691,17 +1259,62 @@ func (m *MatchPredicate) Validate() error {
 		}
 
 	case *MatchPredicate_AnyMatch:
+		if v == nil {
+			err := MatchPredicateValidationError{
+				field:  "Type",
+				reason: "oneof value cannot be a typed-nil",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
+		}
+		oneofTypePresent = true
 
 		if m.GetAnyMatch() != true {
-			return MatchPredicateValidationError{
+			err := MatchPredicateValidationError{
 				field:  "AnyMatch",
 				reason: "value must equal true",
 			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
 		}
 
 	case *MatchPredicate_RequestTypeMatch_:
+		if v == nil {
+			err := MatchPredicateValidationError{
+				field:  "Type",
+				reason: "oneof value cannot be a typed-nil",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
+		}
+		oneofTypePresent = true
 
-		if v, ok := interface{}(m.GetRequestTypeMatch()).(interface{ Validate() error }); ok {
+		if all {
+			switch v := interface{}(m.GetRequestTypeMatch()).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, MatchPredicateValidationError{
+						field:  "RequestTypeMatch",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, MatchPredicateValidationError{
+						field:  "RequestTypeMatch",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(m.GetRequestTypeMatch()).(interface{ Validate() error }); ok {
 			if err := v.Validate(); err != nil {
 				return MatchPredicateValidationError{
 					field:  "RequestTypeMatch",
@@ -712,8 +1325,38 @@ func (m *MatchPredicate) Validate() error {
 		}
 
 	case *MatchPredicate_RequestNodeMatch_:
+		if v == nil {
+			err := MatchPredicateValidationError{
+				field:  "Type",
+				reason: "oneof value cannot be a typed-nil",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
+		}
+		oneofTypePresent = true
 
-		if v, ok := interface{}(m.GetRequestNodeMatch()).(interface{ Validate() error }); ok {
+		if all {
+			switch v := interface{}(m.GetRequestNodeMatch()).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, MatchPredicateValidationError{
+						field:  "RequestNodeMatch",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, MatchPredicateValidationError{
+						field:  "RequestNodeMatch",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(m.GetRequestNodeMatch()).(interface{ Validate() error }); ok {
 			if err := v.Validate(); err != nil {
 				return MatchPredicateValidationError{
 					field:  "RequestNodeMatch",
@@ -724,15 +1367,42 @@ func (m *MatchPredicate) Validate() error {
 		}
 
 	default:
-		return MatchPredicateValidationError{
+		_ = v // ensures v is used
+	}
+	if !oneofTypePresent {
+		err := MatchPredicateValidationError{
 			field:  "Type",
 			reason: "value is required",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
 
+	if len(errors) > 0 {
+		return MatchPredicateMultiError(errors)
 	}
 
 	return nil
 }
+
+// MatchPredicateMultiError is an error wrapping multiple validation errors
+// returned by MatchPredicate.ValidateAll() if the designated constraints
+// aren't met.
+type MatchPredicateMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m MatchPredicateMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m MatchPredicateMultiError) AllErrors() []error { return m }
 
 // MatchPredicateValidationError is the validation error returned by
 // MatchPredicate.Validate if the designated constraints aren't met.
@@ -789,18 +1459,62 @@ var _ interface {
 } = MatchPredicateValidationError{}
 
 // Validate checks the field values on ResultPredicate with the rules defined
-// in the proto definition for this message. If any rules are violated, an
-// error is returned.
+// in the proto definition for this message. If any rules are violated, the
+// first error encountered is returned, or nil if there are no violations.
 func (m *ResultPredicate) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on ResultPredicate with the rules
+// defined in the proto definition for this message. If any rules are
+// violated, the result is a list of violation errors wrapped in
+// ResultPredicateMultiError, or nil if none found.
+func (m *ResultPredicate) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *ResultPredicate) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
 
-	switch m.Type.(type) {
+	var errors []error
 
+	oneofTypePresent := false
+	switch v := m.Type.(type) {
 	case *ResultPredicate_AndResult_:
+		if v == nil {
+			err := ResultPredicateValidationError{
+				field:  "Type",
+				reason: "oneof value cannot be a typed-nil",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
+		}
+		oneofTypePresent = true
 
-		if v, ok := interface{}(m.GetAndResult()).(interface{ Validate() error }); ok {
+		if all {
+			switch v := interface{}(m.GetAndResult()).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, ResultPredicateValidationError{
+						field:  "AndResult",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, ResultPredicateValidationError{
+						field:  "AndResult",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(m.GetAndResult()).(interface{ Validate() error }); ok {
 			if err := v.Validate(); err != nil {
 				return ResultPredicateValidationError{
 					field:  "AndResult",
@@ -811,8 +1525,38 @@ func (m *ResultPredicate) Validate() error {
 		}
 
 	case *ResultPredicate_RequestNodeFragment_:
+		if v == nil {
+			err := ResultPredicateValidationError{
+				field:  "Type",
+				reason: "oneof value cannot be a typed-nil",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
+		}
+		oneofTypePresent = true
 
-		if v, ok := interface{}(m.GetRequestNodeFragment()).(interface{ Validate() error }); ok {
+		if all {
+			switch v := interface{}(m.GetRequestNodeFragment()).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, ResultPredicateValidationError{
+						field:  "RequestNodeFragment",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, ResultPredicateValidationError{
+						field:  "RequestNodeFragment",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(m.GetRequestNodeFragment()).(interface{ Validate() error }); ok {
 			if err := v.Validate(); err != nil {
 				return ResultPredicateValidationError{
 					field:  "RequestNodeFragment",
@@ -823,8 +1567,38 @@ func (m *ResultPredicate) Validate() error {
 		}
 
 	case *ResultPredicate_ResourceNamesFragment_:
+		if v == nil {
+			err := ResultPredicateValidationError{
+				field:  "Type",
+				reason: "oneof value cannot be a typed-nil",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
+		}
+		oneofTypePresent = true
 
-		if v, ok := interface{}(m.GetResourceNamesFragment()).(interface{ Validate() error }); ok {
+		if all {
+			switch v := interface{}(m.GetResourceNamesFragment()).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, ResultPredicateValidationError{
+						field:  "ResourceNamesFragment",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, ResultPredicateValidationError{
+						field:  "ResourceNamesFragment",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(m.GetResourceNamesFragment()).(interface{ Validate() error }); ok {
 			if err := v.Validate(); err != nil {
 				return ResultPredicateValidationError{
 					field:  "ResourceNamesFragment",
@@ -835,18 +1609,55 @@ func (m *ResultPredicate) Validate() error {
 		}
 
 	case *ResultPredicate_StringFragment:
+		if v == nil {
+			err := ResultPredicateValidationError{
+				field:  "Type",
+				reason: "oneof value cannot be a typed-nil",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
+		}
+		oneofTypePresent = true
 		// no validation rules for StringFragment
-
 	default:
-		return ResultPredicateValidationError{
+		_ = v // ensures v is used
+	}
+	if !oneofTypePresent {
+		err := ResultPredicateValidationError{
 			field:  "Type",
 			reason: "value is required",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
 
+	if len(errors) > 0 {
+		return ResultPredicateMultiError(errors)
 	}
 
 	return nil
 }
+
+// ResultPredicateMultiError is an error wrapping multiple validation errors
+// returned by ResultPredicate.ValidateAll() if the designated constraints
+// aren't met.
+type ResultPredicateMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m ResultPredicateMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m ResultPredicateMultiError) AllErrors() []error { return m }
 
 // ResultPredicateValidationError is the validation error returned by
 // ResultPredicate.Validate if the designated constraints aren't met.
@@ -904,23 +1715,60 @@ var _ interface {
 
 // Validate checks the field values on KeyerConfiguration_Fragment with the
 // rules defined in the proto definition for this message. If any rules are
-// violated, an error is returned.
+// violated, the first error encountered is returned, or nil if there are no violations.
 func (m *KeyerConfiguration_Fragment) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on KeyerConfiguration_Fragment with the
+// rules defined in the proto definition for this message. If any rules are
+// violated, the result is a list of violation errors wrapped in
+// KeyerConfiguration_FragmentMultiError, or nil if none found.
+func (m *KeyerConfiguration_Fragment) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *KeyerConfiguration_Fragment) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
 
+	var errors []error
+
 	if len(m.GetRules()) < 1 {
-		return KeyerConfiguration_FragmentValidationError{
+		err := KeyerConfiguration_FragmentValidationError{
 			field:  "Rules",
 			reason: "value must contain at least 1 item(s)",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
 	}
 
 	for idx, item := range m.GetRules() {
 		_, _ = idx, item
 
-		if v, ok := interface{}(item).(interface{ Validate() error }); ok {
+		if all {
+			switch v := interface{}(item).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, KeyerConfiguration_FragmentValidationError{
+						field:  fmt.Sprintf("Rules[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, KeyerConfiguration_FragmentValidationError{
+						field:  fmt.Sprintf("Rules[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(item).(interface{ Validate() error }); ok {
 			if err := v.Validate(); err != nil {
 				return KeyerConfiguration_FragmentValidationError{
 					field:  fmt.Sprintf("Rules[%v]", idx),
@@ -932,8 +1780,29 @@ func (m *KeyerConfiguration_Fragment) Validate() error {
 
 	}
 
+	if len(errors) > 0 {
+		return KeyerConfiguration_FragmentMultiError(errors)
+	}
+
 	return nil
 }
+
+// KeyerConfiguration_FragmentMultiError is an error wrapping multiple
+// validation errors returned by KeyerConfiguration_Fragment.ValidateAll() if
+// the designated constraints aren't met.
+type KeyerConfiguration_FragmentMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m KeyerConfiguration_FragmentMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m KeyerConfiguration_FragmentMultiError) AllErrors() []error { return m }
 
 // KeyerConfiguration_FragmentValidationError is the validation error returned
 // by KeyerConfiguration_Fragment.Validate if the designated constraints
@@ -994,20 +1863,58 @@ var _ interface {
 
 // Validate checks the field values on KeyerConfiguration_Fragment_Rule with
 // the rules defined in the proto definition for this message. If any rules
-// are violated, an error is returned.
+// are violated, the first error encountered is returned, or nil if there are
+// no violations.
 func (m *KeyerConfiguration_Fragment_Rule) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on KeyerConfiguration_Fragment_Rule with
+// the rules defined in the proto definition for this message. If any rules
+// are violated, the result is a list of violation errors wrapped in
+// KeyerConfiguration_Fragment_RuleMultiError, or nil if none found.
+func (m *KeyerConfiguration_Fragment_Rule) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *KeyerConfiguration_Fragment_Rule) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
 
+	var errors []error
+
 	if m.GetMatch() == nil {
-		return KeyerConfiguration_Fragment_RuleValidationError{
+		err := KeyerConfiguration_Fragment_RuleValidationError{
 			field:  "Match",
 			reason: "value is required",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
 	}
 
-	if v, ok := interface{}(m.GetMatch()).(interface{ Validate() error }); ok {
+	if all {
+		switch v := interface{}(m.GetMatch()).(type) {
+		case interface{ ValidateAll() error }:
+			if err := v.ValidateAll(); err != nil {
+				errors = append(errors, KeyerConfiguration_Fragment_RuleValidationError{
+					field:  "Match",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		case interface{ Validate() error }:
+			if err := v.Validate(); err != nil {
+				errors = append(errors, KeyerConfiguration_Fragment_RuleValidationError{
+					field:  "Match",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		}
+	} else if v, ok := interface{}(m.GetMatch()).(interface{ Validate() error }); ok {
 		if err := v.Validate(); err != nil {
 			return KeyerConfiguration_Fragment_RuleValidationError{
 				field:  "Match",
@@ -1018,13 +1925,36 @@ func (m *KeyerConfiguration_Fragment_Rule) Validate() error {
 	}
 
 	if m.GetResult() == nil {
-		return KeyerConfiguration_Fragment_RuleValidationError{
+		err := KeyerConfiguration_Fragment_RuleValidationError{
 			field:  "Result",
 			reason: "value is required",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
 	}
 
-	if v, ok := interface{}(m.GetResult()).(interface{ Validate() error }); ok {
+	if all {
+		switch v := interface{}(m.GetResult()).(type) {
+		case interface{ ValidateAll() error }:
+			if err := v.ValidateAll(); err != nil {
+				errors = append(errors, KeyerConfiguration_Fragment_RuleValidationError{
+					field:  "Result",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		case interface{ Validate() error }:
+			if err := v.Validate(); err != nil {
+				errors = append(errors, KeyerConfiguration_Fragment_RuleValidationError{
+					field:  "Result",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		}
+	} else if v, ok := interface{}(m.GetResult()).(interface{ Validate() error }); ok {
 		if err := v.Validate(); err != nil {
 			return KeyerConfiguration_Fragment_RuleValidationError{
 				field:  "Result",
@@ -1034,8 +1964,30 @@ func (m *KeyerConfiguration_Fragment_Rule) Validate() error {
 		}
 	}
 
+	if len(errors) > 0 {
+		return KeyerConfiguration_Fragment_RuleMultiError(errors)
+	}
+
 	return nil
 }
+
+// KeyerConfiguration_Fragment_RuleMultiError is an error wrapping multiple
+// validation errors returned by
+// KeyerConfiguration_Fragment_Rule.ValidateAll() if the designated
+// constraints aren't met.
+type KeyerConfiguration_Fragment_RuleMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m KeyerConfiguration_Fragment_RuleMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m KeyerConfiguration_Fragment_RuleMultiError) AllErrors() []error { return m }
 
 // KeyerConfiguration_Fragment_RuleValidationError is the validation error
 // returned by KeyerConfiguration_Fragment_Rule.Validate if the designated
@@ -1096,21 +2048,60 @@ var _ interface {
 
 // Validate checks the field values on MatchPredicate_RequestTypeMatch with the
 // rules defined in the proto definition for this message. If any rules are
-// violated, an error is returned.
+// violated, the first error encountered is returned, or nil if there are no violations.
 func (m *MatchPredicate_RequestTypeMatch) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on MatchPredicate_RequestTypeMatch with
+// the rules defined in the proto definition for this message. If any rules
+// are violated, the result is a list of violation errors wrapped in
+// MatchPredicate_RequestTypeMatchMultiError, or nil if none found.
+func (m *MatchPredicate_RequestTypeMatch) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *MatchPredicate_RequestTypeMatch) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
 
+	var errors []error
+
 	if len(m.GetTypes()) < 1 {
-		return MatchPredicate_RequestTypeMatchValidationError{
+		err := MatchPredicate_RequestTypeMatchValidationError{
 			field:  "Types",
 			reason: "value must contain at least 1 item(s)",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	if len(errors) > 0 {
+		return MatchPredicate_RequestTypeMatchMultiError(errors)
 	}
 
 	return nil
 }
+
+// MatchPredicate_RequestTypeMatchMultiError is an error wrapping multiple
+// validation errors returned by MatchPredicate_RequestTypeMatch.ValidateAll()
+// if the designated constraints aren't met.
+type MatchPredicate_RequestTypeMatchMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m MatchPredicate_RequestTypeMatchMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m MatchPredicate_RequestTypeMatchMultiError) AllErrors() []error { return m }
 
 // MatchPredicate_RequestTypeMatchValidationError is the validation error
 // returned by MatchPredicate_RequestTypeMatch.Validate if the designated
@@ -1171,17 +2162,61 @@ var _ interface {
 
 // Validate checks the field values on MatchPredicate_RequestNodeMatch with the
 // rules defined in the proto definition for this message. If any rules are
-// violated, an error is returned.
+// violated, the first error encountered is returned, or nil if there are no violations.
 func (m *MatchPredicate_RequestNodeMatch) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on MatchPredicate_RequestNodeMatch with
+// the rules defined in the proto definition for this message. If any rules
+// are violated, the result is a list of violation errors wrapped in
+// MatchPredicate_RequestNodeMatchMultiError, or nil if none found.
+func (m *MatchPredicate_RequestNodeMatch) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *MatchPredicate_RequestNodeMatch) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
 
-	switch m.Type.(type) {
+	var errors []error
 
+	oneofTypePresent := false
+	switch v := m.Type.(type) {
 	case *MatchPredicate_RequestNodeMatch_IdMatch:
+		if v == nil {
+			err := MatchPredicate_RequestNodeMatchValidationError{
+				field:  "Type",
+				reason: "oneof value cannot be a typed-nil",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
+		}
+		oneofTypePresent = true
 
-		if v, ok := interface{}(m.GetIdMatch()).(interface{ Validate() error }); ok {
+		if all {
+			switch v := interface{}(m.GetIdMatch()).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, MatchPredicate_RequestNodeMatchValidationError{
+						field:  "IdMatch",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, MatchPredicate_RequestNodeMatchValidationError{
+						field:  "IdMatch",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(m.GetIdMatch()).(interface{ Validate() error }); ok {
 			if err := v.Validate(); err != nil {
 				return MatchPredicate_RequestNodeMatchValidationError{
 					field:  "IdMatch",
@@ -1192,8 +2227,38 @@ func (m *MatchPredicate_RequestNodeMatch) Validate() error {
 		}
 
 	case *MatchPredicate_RequestNodeMatch_ClusterMatch:
+		if v == nil {
+			err := MatchPredicate_RequestNodeMatchValidationError{
+				field:  "Type",
+				reason: "oneof value cannot be a typed-nil",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
+		}
+		oneofTypePresent = true
 
-		if v, ok := interface{}(m.GetClusterMatch()).(interface{ Validate() error }); ok {
+		if all {
+			switch v := interface{}(m.GetClusterMatch()).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, MatchPredicate_RequestNodeMatchValidationError{
+						field:  "ClusterMatch",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, MatchPredicate_RequestNodeMatchValidationError{
+						field:  "ClusterMatch",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(m.GetClusterMatch()).(interface{ Validate() error }); ok {
 			if err := v.Validate(); err != nil {
 				return MatchPredicate_RequestNodeMatchValidationError{
 					field:  "ClusterMatch",
@@ -1204,8 +2269,38 @@ func (m *MatchPredicate_RequestNodeMatch) Validate() error {
 		}
 
 	case *MatchPredicate_RequestNodeMatch_LocalityMatch:
+		if v == nil {
+			err := MatchPredicate_RequestNodeMatchValidationError{
+				field:  "Type",
+				reason: "oneof value cannot be a typed-nil",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
+		}
+		oneofTypePresent = true
 
-		if v, ok := interface{}(m.GetLocalityMatch()).(interface{ Validate() error }); ok {
+		if all {
+			switch v := interface{}(m.GetLocalityMatch()).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, MatchPredicate_RequestNodeMatchValidationError{
+						field:  "LocalityMatch",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, MatchPredicate_RequestNodeMatchValidationError{
+						field:  "LocalityMatch",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(m.GetLocalityMatch()).(interface{ Validate() error }); ok {
 			if err := v.Validate(); err != nil {
 				return MatchPredicate_RequestNodeMatchValidationError{
 					field:  "LocalityMatch",
@@ -1216,8 +2311,38 @@ func (m *MatchPredicate_RequestNodeMatch) Validate() error {
 		}
 
 	case *MatchPredicate_RequestNodeMatch_NodeMetadataMatch:
+		if v == nil {
+			err := MatchPredicate_RequestNodeMatchValidationError{
+				field:  "Type",
+				reason: "oneof value cannot be a typed-nil",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
+		}
+		oneofTypePresent = true
 
-		if v, ok := interface{}(m.GetNodeMetadataMatch()).(interface{ Validate() error }); ok {
+		if all {
+			switch v := interface{}(m.GetNodeMetadataMatch()).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, MatchPredicate_RequestNodeMatchValidationError{
+						field:  "NodeMetadataMatch",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, MatchPredicate_RequestNodeMatchValidationError{
+						field:  "NodeMetadataMatch",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(m.GetNodeMetadataMatch()).(interface{ Validate() error }); ok {
 			if err := v.Validate(); err != nil {
 				return MatchPredicate_RequestNodeMatchValidationError{
 					field:  "NodeMetadataMatch",
@@ -1228,15 +2353,42 @@ func (m *MatchPredicate_RequestNodeMatch) Validate() error {
 		}
 
 	default:
-		return MatchPredicate_RequestNodeMatchValidationError{
+		_ = v // ensures v is used
+	}
+	if !oneofTypePresent {
+		err := MatchPredicate_RequestNodeMatchValidationError{
 			field:  "Type",
 			reason: "value is required",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
 
+	if len(errors) > 0 {
+		return MatchPredicate_RequestNodeMatchMultiError(errors)
 	}
 
 	return nil
 }
+
+// MatchPredicate_RequestNodeMatchMultiError is an error wrapping multiple
+// validation errors returned by MatchPredicate_RequestNodeMatch.ValidateAll()
+// if the designated constraints aren't met.
+type MatchPredicate_RequestNodeMatchMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m MatchPredicate_RequestNodeMatchMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m MatchPredicate_RequestNodeMatchMultiError) AllErrors() []error { return m }
 
 // MatchPredicate_RequestNodeMatchValidationError is the validation error
 // returned by MatchPredicate_RequestNodeMatch.Validate if the designated
@@ -1297,23 +2449,60 @@ var _ interface {
 
 // Validate checks the field values on MatchPredicate_MatchSet with the rules
 // defined in the proto definition for this message. If any rules are
-// violated, an error is returned.
+// violated, the first error encountered is returned, or nil if there are no violations.
 func (m *MatchPredicate_MatchSet) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on MatchPredicate_MatchSet with the
+// rules defined in the proto definition for this message. If any rules are
+// violated, the result is a list of violation errors wrapped in
+// MatchPredicate_MatchSetMultiError, or nil if none found.
+func (m *MatchPredicate_MatchSet) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *MatchPredicate_MatchSet) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
 
+	var errors []error
+
 	if len(m.GetRules()) < 2 {
-		return MatchPredicate_MatchSetValidationError{
+		err := MatchPredicate_MatchSetValidationError{
 			field:  "Rules",
 			reason: "value must contain at least 2 item(s)",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
 	}
 
 	for idx, item := range m.GetRules() {
 		_, _ = idx, item
 
-		if v, ok := interface{}(item).(interface{ Validate() error }); ok {
+		if all {
+			switch v := interface{}(item).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, MatchPredicate_MatchSetValidationError{
+						field:  fmt.Sprintf("Rules[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, MatchPredicate_MatchSetValidationError{
+						field:  fmt.Sprintf("Rules[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(item).(interface{ Validate() error }); ok {
 			if err := v.Validate(); err != nil {
 				return MatchPredicate_MatchSetValidationError{
 					field:  fmt.Sprintf("Rules[%v]", idx),
@@ -1325,8 +2514,29 @@ func (m *MatchPredicate_MatchSet) Validate() error {
 
 	}
 
+	if len(errors) > 0 {
+		return MatchPredicate_MatchSetMultiError(errors)
+	}
+
 	return nil
 }
+
+// MatchPredicate_MatchSetMultiError is an error wrapping multiple validation
+// errors returned by MatchPredicate_MatchSet.ValidateAll() if the designated
+// constraints aren't met.
+type MatchPredicate_MatchSetMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m MatchPredicate_MatchSetMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m MatchPredicate_MatchSetMultiError) AllErrors() []error { return m }
 
 // MatchPredicate_MatchSetValidationError is the validation error returned by
 // MatchPredicate_MatchSet.Validate if the designated constraints aren't met.
@@ -1386,26 +2596,85 @@ var _ interface {
 
 // Validate checks the field values on ResultPredicate_ResultAction with the
 // rules defined in the proto definition for this message. If any rules are
-// violated, an error is returned.
+// violated, the first error encountered is returned, or nil if there are no violations.
 func (m *ResultPredicate_ResultAction) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on ResultPredicate_ResultAction with the
+// rules defined in the proto definition for this message. If any rules are
+// violated, the result is a list of violation errors wrapped in
+// ResultPredicate_ResultActionMultiError, or nil if none found.
+func (m *ResultPredicate_ResultAction) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *ResultPredicate_ResultAction) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
 
-	switch m.Action.(type) {
+	var errors []error
 
+	oneofActionPresent := false
+	switch v := m.Action.(type) {
 	case *ResultPredicate_ResultAction_Exact:
+		if v == nil {
+			err := ResultPredicate_ResultActionValidationError{
+				field:  "Action",
+				reason: "oneof value cannot be a typed-nil",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
+		}
+		oneofActionPresent = true
 
 		if m.GetExact() != true {
-			return ResultPredicate_ResultActionValidationError{
+			err := ResultPredicate_ResultActionValidationError{
 				field:  "Exact",
 				reason: "value must equal true",
 			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
 		}
 
 	case *ResultPredicate_ResultAction_RegexAction_:
+		if v == nil {
+			err := ResultPredicate_ResultActionValidationError{
+				field:  "Action",
+				reason: "oneof value cannot be a typed-nil",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
+		}
+		oneofActionPresent = true
 
-		if v, ok := interface{}(m.GetRegexAction()).(interface{ Validate() error }); ok {
+		if all {
+			switch v := interface{}(m.GetRegexAction()).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, ResultPredicate_ResultActionValidationError{
+						field:  "RegexAction",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, ResultPredicate_ResultActionValidationError{
+						field:  "RegexAction",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(m.GetRegexAction()).(interface{ Validate() error }); ok {
 			if err := v.Validate(); err != nil {
 				return ResultPredicate_ResultActionValidationError{
 					field:  "RegexAction",
@@ -1416,15 +2685,42 @@ func (m *ResultPredicate_ResultAction) Validate() error {
 		}
 
 	default:
-		return ResultPredicate_ResultActionValidationError{
+		_ = v // ensures v is used
+	}
+	if !oneofActionPresent {
+		err := ResultPredicate_ResultActionValidationError{
 			field:  "Action",
 			reason: "value is required",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
 
+	if len(errors) > 0 {
+		return ResultPredicate_ResultActionMultiError(errors)
 	}
 
 	return nil
 }
+
+// ResultPredicate_ResultActionMultiError is an error wrapping multiple
+// validation errors returned by ResultPredicate_ResultAction.ValidateAll() if
+// the designated constraints aren't met.
+type ResultPredicate_ResultActionMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m ResultPredicate_ResultActionMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m ResultPredicate_ResultActionMultiError) AllErrors() []error { return m }
 
 // ResultPredicate_ResultActionValidationError is the validation error returned
 // by ResultPredicate_ResultAction.Validate if the designated constraints
@@ -1485,13 +2781,47 @@ var _ interface {
 
 // Validate checks the field values on ResultPredicate_LocalityResultAction
 // with the rules defined in the proto definition for this message. If any
-// rules are violated, an error is returned.
+// rules are violated, the first error encountered is returned, or nil if
+// there are no violations.
 func (m *ResultPredicate_LocalityResultAction) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on ResultPredicate_LocalityResultAction
+// with the rules defined in the proto definition for this message. If any
+// rules are violated, the result is a list of violation errors wrapped in
+// ResultPredicate_LocalityResultActionMultiError, or nil if none found.
+func (m *ResultPredicate_LocalityResultAction) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *ResultPredicate_LocalityResultAction) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
 
-	if v, ok := interface{}(m.GetRegionAction()).(interface{ Validate() error }); ok {
+	var errors []error
+
+	if all {
+		switch v := interface{}(m.GetRegionAction()).(type) {
+		case interface{ ValidateAll() error }:
+			if err := v.ValidateAll(); err != nil {
+				errors = append(errors, ResultPredicate_LocalityResultActionValidationError{
+					field:  "RegionAction",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		case interface{ Validate() error }:
+			if err := v.Validate(); err != nil {
+				errors = append(errors, ResultPredicate_LocalityResultActionValidationError{
+					field:  "RegionAction",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		}
+	} else if v, ok := interface{}(m.GetRegionAction()).(interface{ Validate() error }); ok {
 		if err := v.Validate(); err != nil {
 			return ResultPredicate_LocalityResultActionValidationError{
 				field:  "RegionAction",
@@ -1501,7 +2831,26 @@ func (m *ResultPredicate_LocalityResultAction) Validate() error {
 		}
 	}
 
-	if v, ok := interface{}(m.GetZoneAction()).(interface{ Validate() error }); ok {
+	if all {
+		switch v := interface{}(m.GetZoneAction()).(type) {
+		case interface{ ValidateAll() error }:
+			if err := v.ValidateAll(); err != nil {
+				errors = append(errors, ResultPredicate_LocalityResultActionValidationError{
+					field:  "ZoneAction",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		case interface{ Validate() error }:
+			if err := v.Validate(); err != nil {
+				errors = append(errors, ResultPredicate_LocalityResultActionValidationError{
+					field:  "ZoneAction",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		}
+	} else if v, ok := interface{}(m.GetZoneAction()).(interface{ Validate() error }); ok {
 		if err := v.Validate(); err != nil {
 			return ResultPredicate_LocalityResultActionValidationError{
 				field:  "ZoneAction",
@@ -1511,7 +2860,26 @@ func (m *ResultPredicate_LocalityResultAction) Validate() error {
 		}
 	}
 
-	if v, ok := interface{}(m.GetSubzoneAction()).(interface{ Validate() error }); ok {
+	if all {
+		switch v := interface{}(m.GetSubzoneAction()).(type) {
+		case interface{ ValidateAll() error }:
+			if err := v.ValidateAll(); err != nil {
+				errors = append(errors, ResultPredicate_LocalityResultActionValidationError{
+					field:  "SubzoneAction",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		case interface{ Validate() error }:
+			if err := v.Validate(); err != nil {
+				errors = append(errors, ResultPredicate_LocalityResultActionValidationError{
+					field:  "SubzoneAction",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		}
+	} else if v, ok := interface{}(m.GetSubzoneAction()).(interface{ Validate() error }); ok {
 		if err := v.Validate(); err != nil {
 			return ResultPredicate_LocalityResultActionValidationError{
 				field:  "SubzoneAction",
@@ -1521,8 +2889,30 @@ func (m *ResultPredicate_LocalityResultAction) Validate() error {
 		}
 	}
 
+	if len(errors) > 0 {
+		return ResultPredicate_LocalityResultActionMultiError(errors)
+	}
+
 	return nil
 }
+
+// ResultPredicate_LocalityResultActionMultiError is an error wrapping multiple
+// validation errors returned by
+// ResultPredicate_LocalityResultAction.ValidateAll() if the designated
+// constraints aren't met.
+type ResultPredicate_LocalityResultActionMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m ResultPredicate_LocalityResultActionMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m ResultPredicate_LocalityResultActionMultiError) AllErrors() []error { return m }
 
 // ResultPredicate_LocalityResultActionValidationError is the validation error
 // returned by ResultPredicate_LocalityResultAction.Validate if the designated
@@ -1583,23 +2973,61 @@ var _ interface {
 
 // Validate checks the field values on ResultPredicate_NodeMetadataAction with
 // the rules defined in the proto definition for this message. If any rules
-// are violated, an error is returned.
+// are violated, the first error encountered is returned, or nil if there are
+// no violations.
 func (m *ResultPredicate_NodeMetadataAction) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on ResultPredicate_NodeMetadataAction
+// with the rules defined in the proto definition for this message. If any
+// rules are violated, the result is a list of violation errors wrapped in
+// ResultPredicate_NodeMetadataActionMultiError, or nil if none found.
+func (m *ResultPredicate_NodeMetadataAction) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *ResultPredicate_NodeMetadataAction) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
 
+	var errors []error
+
 	if len(m.GetPath()) < 1 {
-		return ResultPredicate_NodeMetadataActionValidationError{
+		err := ResultPredicate_NodeMetadataActionValidationError{
 			field:  "Path",
 			reason: "value must contain at least 1 item(s)",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
 	}
 
 	for idx, item := range m.GetPath() {
 		_, _ = idx, item
 
-		if v, ok := interface{}(item).(interface{ Validate() error }); ok {
+		if all {
+			switch v := interface{}(item).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, ResultPredicate_NodeMetadataActionValidationError{
+						field:  fmt.Sprintf("Path[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, ResultPredicate_NodeMetadataActionValidationError{
+						field:  fmt.Sprintf("Path[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(item).(interface{ Validate() error }); ok {
 			if err := v.Validate(); err != nil {
 				return ResultPredicate_NodeMetadataActionValidationError{
 					field:  fmt.Sprintf("Path[%v]", idx),
@@ -1612,13 +3040,36 @@ func (m *ResultPredicate_NodeMetadataAction) Validate() error {
 	}
 
 	if m.GetAction() == nil {
-		return ResultPredicate_NodeMetadataActionValidationError{
+		err := ResultPredicate_NodeMetadataActionValidationError{
 			field:  "Action",
 			reason: "value is required",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
 	}
 
-	if v, ok := interface{}(m.GetAction()).(interface{ Validate() error }); ok {
+	if all {
+		switch v := interface{}(m.GetAction()).(type) {
+		case interface{ ValidateAll() error }:
+			if err := v.ValidateAll(); err != nil {
+				errors = append(errors, ResultPredicate_NodeMetadataActionValidationError{
+					field:  "Action",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		case interface{ Validate() error }:
+			if err := v.Validate(); err != nil {
+				errors = append(errors, ResultPredicate_NodeMetadataActionValidationError{
+					field:  "Action",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		}
+	} else if v, ok := interface{}(m.GetAction()).(interface{ Validate() error }); ok {
 		if err := v.Validate(); err != nil {
 			return ResultPredicate_NodeMetadataActionValidationError{
 				field:  "Action",
@@ -1628,8 +3079,30 @@ func (m *ResultPredicate_NodeMetadataAction) Validate() error {
 		}
 	}
 
+	if len(errors) > 0 {
+		return ResultPredicate_NodeMetadataActionMultiError(errors)
+	}
+
 	return nil
 }
+
+// ResultPredicate_NodeMetadataActionMultiError is an error wrapping multiple
+// validation errors returned by
+// ResultPredicate_NodeMetadataAction.ValidateAll() if the designated
+// constraints aren't met.
+type ResultPredicate_NodeMetadataActionMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m ResultPredicate_NodeMetadataActionMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m ResultPredicate_NodeMetadataActionMultiError) AllErrors() []error { return m }
 
 // ResultPredicate_NodeMetadataActionValidationError is the validation error
 // returned by ResultPredicate_NodeMetadataAction.Validate if the designated
@@ -1690,23 +3163,60 @@ var _ interface {
 
 // Validate checks the field values on ResultPredicate_AndResult with the rules
 // defined in the proto definition for this message. If any rules are
-// violated, an error is returned.
+// violated, the first error encountered is returned, or nil if there are no violations.
 func (m *ResultPredicate_AndResult) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on ResultPredicate_AndResult with the
+// rules defined in the proto definition for this message. If any rules are
+// violated, the result is a list of violation errors wrapped in
+// ResultPredicate_AndResultMultiError, or nil if none found.
+func (m *ResultPredicate_AndResult) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *ResultPredicate_AndResult) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
 
+	var errors []error
+
 	if len(m.GetResultPredicates()) < 2 {
-		return ResultPredicate_AndResultValidationError{
+		err := ResultPredicate_AndResultValidationError{
 			field:  "ResultPredicates",
 			reason: "value must contain at least 2 item(s)",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
 	}
 
 	for idx, item := range m.GetResultPredicates() {
 		_, _ = idx, item
 
-		if v, ok := interface{}(item).(interface{ Validate() error }); ok {
+		if all {
+			switch v := interface{}(item).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, ResultPredicate_AndResultValidationError{
+						field:  fmt.Sprintf("ResultPredicates[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, ResultPredicate_AndResultValidationError{
+						field:  fmt.Sprintf("ResultPredicates[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(item).(interface{ Validate() error }); ok {
 			if err := v.Validate(); err != nil {
 				return ResultPredicate_AndResultValidationError{
 					field:  fmt.Sprintf("ResultPredicates[%v]", idx),
@@ -1718,8 +3228,29 @@ func (m *ResultPredicate_AndResult) Validate() error {
 
 	}
 
+	if len(errors) > 0 {
+		return ResultPredicate_AndResultMultiError(errors)
+	}
+
 	return nil
 }
+
+// ResultPredicate_AndResultMultiError is an error wrapping multiple validation
+// errors returned by ResultPredicate_AndResult.ValidateAll() if the
+// designated constraints aren't met.
+type ResultPredicate_AndResultMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m ResultPredicate_AndResultMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m ResultPredicate_AndResultMultiError) AllErrors() []error { return m }
 
 // ResultPredicate_AndResultValidationError is the validation error returned by
 // ResultPredicate_AndResult.Validate if the designated constraints aren't met.
@@ -1779,17 +3310,62 @@ var _ interface {
 
 // Validate checks the field values on ResultPredicate_RequestNodeFragment with
 // the rules defined in the proto definition for this message. If any rules
-// are violated, an error is returned.
+// are violated, the first error encountered is returned, or nil if there are
+// no violations.
 func (m *ResultPredicate_RequestNodeFragment) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on ResultPredicate_RequestNodeFragment
+// with the rules defined in the proto definition for this message. If any
+// rules are violated, the result is a list of violation errors wrapped in
+// ResultPredicate_RequestNodeFragmentMultiError, or nil if none found.
+func (m *ResultPredicate_RequestNodeFragment) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *ResultPredicate_RequestNodeFragment) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
 
-	switch m.Action.(type) {
+	var errors []error
 
+	oneofActionPresent := false
+	switch v := m.Action.(type) {
 	case *ResultPredicate_RequestNodeFragment_IdAction:
+		if v == nil {
+			err := ResultPredicate_RequestNodeFragmentValidationError{
+				field:  "Action",
+				reason: "oneof value cannot be a typed-nil",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
+		}
+		oneofActionPresent = true
 
-		if v, ok := interface{}(m.GetIdAction()).(interface{ Validate() error }); ok {
+		if all {
+			switch v := interface{}(m.GetIdAction()).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, ResultPredicate_RequestNodeFragmentValidationError{
+						field:  "IdAction",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, ResultPredicate_RequestNodeFragmentValidationError{
+						field:  "IdAction",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(m.GetIdAction()).(interface{ Validate() error }); ok {
 			if err := v.Validate(); err != nil {
 				return ResultPredicate_RequestNodeFragmentValidationError{
 					field:  "IdAction",
@@ -1800,8 +3376,38 @@ func (m *ResultPredicate_RequestNodeFragment) Validate() error {
 		}
 
 	case *ResultPredicate_RequestNodeFragment_ClusterAction:
+		if v == nil {
+			err := ResultPredicate_RequestNodeFragmentValidationError{
+				field:  "Action",
+				reason: "oneof value cannot be a typed-nil",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
+		}
+		oneofActionPresent = true
 
-		if v, ok := interface{}(m.GetClusterAction()).(interface{ Validate() error }); ok {
+		if all {
+			switch v := interface{}(m.GetClusterAction()).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, ResultPredicate_RequestNodeFragmentValidationError{
+						field:  "ClusterAction",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, ResultPredicate_RequestNodeFragmentValidationError{
+						field:  "ClusterAction",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(m.GetClusterAction()).(interface{ Validate() error }); ok {
 			if err := v.Validate(); err != nil {
 				return ResultPredicate_RequestNodeFragmentValidationError{
 					field:  "ClusterAction",
@@ -1812,8 +3418,38 @@ func (m *ResultPredicate_RequestNodeFragment) Validate() error {
 		}
 
 	case *ResultPredicate_RequestNodeFragment_LocalityAction:
+		if v == nil {
+			err := ResultPredicate_RequestNodeFragmentValidationError{
+				field:  "Action",
+				reason: "oneof value cannot be a typed-nil",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
+		}
+		oneofActionPresent = true
 
-		if v, ok := interface{}(m.GetLocalityAction()).(interface{ Validate() error }); ok {
+		if all {
+			switch v := interface{}(m.GetLocalityAction()).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, ResultPredicate_RequestNodeFragmentValidationError{
+						field:  "LocalityAction",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, ResultPredicate_RequestNodeFragmentValidationError{
+						field:  "LocalityAction",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(m.GetLocalityAction()).(interface{ Validate() error }); ok {
 			if err := v.Validate(); err != nil {
 				return ResultPredicate_RequestNodeFragmentValidationError{
 					field:  "LocalityAction",
@@ -1824,8 +3460,38 @@ func (m *ResultPredicate_RequestNodeFragment) Validate() error {
 		}
 
 	case *ResultPredicate_RequestNodeFragment_NodeMetadataAction:
+		if v == nil {
+			err := ResultPredicate_RequestNodeFragmentValidationError{
+				field:  "Action",
+				reason: "oneof value cannot be a typed-nil",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
+		}
+		oneofActionPresent = true
 
-		if v, ok := interface{}(m.GetNodeMetadataAction()).(interface{ Validate() error }); ok {
+		if all {
+			switch v := interface{}(m.GetNodeMetadataAction()).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, ResultPredicate_RequestNodeFragmentValidationError{
+						field:  "NodeMetadataAction",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, ResultPredicate_RequestNodeFragmentValidationError{
+						field:  "NodeMetadataAction",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(m.GetNodeMetadataAction()).(interface{ Validate() error }); ok {
 			if err := v.Validate(); err != nil {
 				return ResultPredicate_RequestNodeFragmentValidationError{
 					field:  "NodeMetadataAction",
@@ -1836,15 +3502,43 @@ func (m *ResultPredicate_RequestNodeFragment) Validate() error {
 		}
 
 	default:
-		return ResultPredicate_RequestNodeFragmentValidationError{
+		_ = v // ensures v is used
+	}
+	if !oneofActionPresent {
+		err := ResultPredicate_RequestNodeFragmentValidationError{
 			field:  "Action",
 			reason: "value is required",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
 
+	if len(errors) > 0 {
+		return ResultPredicate_RequestNodeFragmentMultiError(errors)
 	}
 
 	return nil
 }
+
+// ResultPredicate_RequestNodeFragmentMultiError is an error wrapping multiple
+// validation errors returned by
+// ResultPredicate_RequestNodeFragment.ValidateAll() if the designated
+// constraints aren't met.
+type ResultPredicate_RequestNodeFragmentMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m ResultPredicate_RequestNodeFragmentMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m ResultPredicate_RequestNodeFragmentMultiError) AllErrors() []error { return m }
 
 // ResultPredicate_RequestNodeFragmentValidationError is the validation error
 // returned by ResultPredicate_RequestNodeFragment.Validate if the designated
@@ -1905,27 +3599,69 @@ var _ interface {
 
 // Validate checks the field values on ResultPredicate_ResourceNamesFragment
 // with the rules defined in the proto definition for this message. If any
-// rules are violated, an error is returned.
+// rules are violated, the first error encountered is returned, or nil if
+// there are no violations.
 func (m *ResultPredicate_ResourceNamesFragment) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on ResultPredicate_ResourceNamesFragment
+// with the rules defined in the proto definition for this message. If any
+// rules are violated, the result is a list of violation errors wrapped in
+// ResultPredicate_ResourceNamesFragmentMultiError, or nil if none found.
+func (m *ResultPredicate_ResourceNamesFragment) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *ResultPredicate_ResourceNamesFragment) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
 
+	var errors []error
+
 	if m.GetElement() < 0 {
-		return ResultPredicate_ResourceNamesFragmentValidationError{
+		err := ResultPredicate_ResourceNamesFragmentValidationError{
 			field:  "Element",
 			reason: "value must be greater than or equal to 0",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
 	}
 
 	if m.GetAction() == nil {
-		return ResultPredicate_ResourceNamesFragmentValidationError{
+		err := ResultPredicate_ResourceNamesFragmentValidationError{
 			field:  "Action",
 			reason: "value is required",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
 	}
 
-	if v, ok := interface{}(m.GetAction()).(interface{ Validate() error }); ok {
+	if all {
+		switch v := interface{}(m.GetAction()).(type) {
+		case interface{ ValidateAll() error }:
+			if err := v.ValidateAll(); err != nil {
+				errors = append(errors, ResultPredicate_ResourceNamesFragmentValidationError{
+					field:  "Action",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		case interface{ Validate() error }:
+			if err := v.Validate(); err != nil {
+				errors = append(errors, ResultPredicate_ResourceNamesFragmentValidationError{
+					field:  "Action",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		}
+	} else if v, ok := interface{}(m.GetAction()).(interface{ Validate() error }); ok {
 		if err := v.Validate(); err != nil {
 			return ResultPredicate_ResourceNamesFragmentValidationError{
 				field:  "Action",
@@ -1935,8 +3671,30 @@ func (m *ResultPredicate_ResourceNamesFragment) Validate() error {
 		}
 	}
 
+	if len(errors) > 0 {
+		return ResultPredicate_ResourceNamesFragmentMultiError(errors)
+	}
+
 	return nil
 }
+
+// ResultPredicate_ResourceNamesFragmentMultiError is an error wrapping
+// multiple validation errors returned by
+// ResultPredicate_ResourceNamesFragment.ValidateAll() if the designated
+// constraints aren't met.
+type ResultPredicate_ResourceNamesFragmentMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m ResultPredicate_ResourceNamesFragmentMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m ResultPredicate_ResourceNamesFragmentMultiError) AllErrors() []error { return m }
 
 // ResultPredicate_ResourceNamesFragmentValidationError is the validation error
 // returned by ResultPredicate_ResourceNamesFragment.Validate if the
@@ -1997,28 +3755,74 @@ var _ interface {
 
 // Validate checks the field values on ResultPredicate_ResultAction_RegexAction
 // with the rules defined in the proto definition for this message. If any
-// rules are violated, an error is returned.
+// rules are violated, the first error encountered is returned, or nil if
+// there are no violations.
 func (m *ResultPredicate_ResultAction_RegexAction) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on
+// ResultPredicate_ResultAction_RegexAction with the rules defined in the
+// proto definition for this message. If any rules are violated, the result is
+// a list of violation errors wrapped in
+// ResultPredicate_ResultAction_RegexActionMultiError, or nil if none found.
+func (m *ResultPredicate_ResultAction_RegexAction) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *ResultPredicate_ResultAction_RegexAction) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
 
+	var errors []error
+
 	if utf8.RuneCountInString(m.GetPattern()) < 1 {
-		return ResultPredicate_ResultAction_RegexActionValidationError{
+		err := ResultPredicate_ResultAction_RegexActionValidationError{
 			field:  "Pattern",
 			reason: "value length must be at least 1 runes",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
 	}
 
 	if utf8.RuneCountInString(m.GetReplace()) < 0 {
-		return ResultPredicate_ResultAction_RegexActionValidationError{
+		err := ResultPredicate_ResultAction_RegexActionValidationError{
 			field:  "Replace",
 			reason: "value length must be at least 0 runes",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	if len(errors) > 0 {
+		return ResultPredicate_ResultAction_RegexActionMultiError(errors)
 	}
 
 	return nil
 }
+
+// ResultPredicate_ResultAction_RegexActionMultiError is an error wrapping
+// multiple validation errors returned by
+// ResultPredicate_ResultAction_RegexAction.ValidateAll() if the designated
+// constraints aren't met.
+type ResultPredicate_ResultAction_RegexActionMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m ResultPredicate_ResultAction_RegexActionMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m ResultPredicate_ResultAction_RegexActionMultiError) AllErrors() []error { return m }
 
 // ResultPredicate_ResultAction_RegexActionValidationError is the validation
 // error returned by ResultPredicate_ResultAction_RegexAction.Validate if the

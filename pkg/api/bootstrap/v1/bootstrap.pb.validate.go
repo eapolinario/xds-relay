@@ -11,11 +11,12 @@ import (
 	"net/mail"
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
 
-	"github.com/golang/protobuf/ptypes"
+	"google.golang.org/protobuf/types/known/anypb"
 )
 
 // ensure the imports are used
@@ -30,27 +31,63 @@ var (
 	_ = time.Duration(0)
 	_ = (*url.URL)(nil)
 	_ = (*mail.Address)(nil)
-	_ = ptypes.DynamicAny{}
+	_ = anypb.Any{}
+	_ = sort.Sort
 )
 
-// define the regex for a UUID once up-front
-var _bootstrap_uuidPattern = regexp.MustCompile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
-
 // Validate checks the field values on Bootstrap with the rules defined in the
-// proto definition for this message. If any rules are violated, an error is returned.
+// proto definition for this message. If any rules are violated, the first
+// error encountered is returned, or nil if there are no violations.
 func (m *Bootstrap) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on Bootstrap with the rules defined in
+// the proto definition for this message. If any rules are violated, the
+// result is a list of violation errors wrapped in BootstrapMultiError, or nil
+// if none found.
+func (m *Bootstrap) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *Bootstrap) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
 
+	var errors []error
+
 	if m.GetServer() == nil {
-		return BootstrapValidationError{
+		err := BootstrapValidationError{
 			field:  "Server",
 			reason: "value is required",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
 	}
 
-	if v, ok := interface{}(m.GetServer()).(interface{ Validate() error }); ok {
+	if all {
+		switch v := interface{}(m.GetServer()).(type) {
+		case interface{ ValidateAll() error }:
+			if err := v.ValidateAll(); err != nil {
+				errors = append(errors, BootstrapValidationError{
+					field:  "Server",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		case interface{ Validate() error }:
+			if err := v.Validate(); err != nil {
+				errors = append(errors, BootstrapValidationError{
+					field:  "Server",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		}
+	} else if v, ok := interface{}(m.GetServer()).(interface{ Validate() error }); ok {
 		if err := v.Validate(); err != nil {
 			return BootstrapValidationError{
 				field:  "Server",
@@ -61,13 +98,36 @@ func (m *Bootstrap) Validate() error {
 	}
 
 	if m.GetOriginServer() == nil {
-		return BootstrapValidationError{
+		err := BootstrapValidationError{
 			field:  "OriginServer",
 			reason: "value is required",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
 	}
 
-	if v, ok := interface{}(m.GetOriginServer()).(interface{ Validate() error }); ok {
+	if all {
+		switch v := interface{}(m.GetOriginServer()).(type) {
+		case interface{ ValidateAll() error }:
+			if err := v.ValidateAll(); err != nil {
+				errors = append(errors, BootstrapValidationError{
+					field:  "OriginServer",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		case interface{ Validate() error }:
+			if err := v.Validate(); err != nil {
+				errors = append(errors, BootstrapValidationError{
+					field:  "OriginServer",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		}
+	} else if v, ok := interface{}(m.GetOriginServer()).(interface{ Validate() error }); ok {
 		if err := v.Validate(); err != nil {
 			return BootstrapValidationError{
 				field:  "OriginServer",
@@ -78,13 +138,36 @@ func (m *Bootstrap) Validate() error {
 	}
 
 	if m.GetLogging() == nil {
-		return BootstrapValidationError{
+		err := BootstrapValidationError{
 			field:  "Logging",
 			reason: "value is required",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
 	}
 
-	if v, ok := interface{}(m.GetLogging()).(interface{ Validate() error }); ok {
+	if all {
+		switch v := interface{}(m.GetLogging()).(type) {
+		case interface{ ValidateAll() error }:
+			if err := v.ValidateAll(); err != nil {
+				errors = append(errors, BootstrapValidationError{
+					field:  "Logging",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		case interface{ Validate() error }:
+			if err := v.Validate(); err != nil {
+				errors = append(errors, BootstrapValidationError{
+					field:  "Logging",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		}
+	} else if v, ok := interface{}(m.GetLogging()).(interface{ Validate() error }); ok {
 		if err := v.Validate(); err != nil {
 			return BootstrapValidationError{
 				field:  "Logging",
@@ -95,13 +178,36 @@ func (m *Bootstrap) Validate() error {
 	}
 
 	if m.GetCache() == nil {
-		return BootstrapValidationError{
+		err := BootstrapValidationError{
 			field:  "Cache",
 			reason: "value is required",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
 	}
 
-	if v, ok := interface{}(m.GetCache()).(interface{ Validate() error }); ok {
+	if all {
+		switch v := interface{}(m.GetCache()).(type) {
+		case interface{ ValidateAll() error }:
+			if err := v.ValidateAll(); err != nil {
+				errors = append(errors, BootstrapValidationError{
+					field:  "Cache",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		case interface{ Validate() error }:
+			if err := v.Validate(); err != nil {
+				errors = append(errors, BootstrapValidationError{
+					field:  "Cache",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		}
+	} else if v, ok := interface{}(m.GetCache()).(interface{ Validate() error }); ok {
 		if err := v.Validate(); err != nil {
 			return BootstrapValidationError{
 				field:  "Cache",
@@ -112,13 +218,36 @@ func (m *Bootstrap) Validate() error {
 	}
 
 	if m.GetMetricsSink() == nil {
-		return BootstrapValidationError{
+		err := BootstrapValidationError{
 			field:  "MetricsSink",
 			reason: "value is required",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
 	}
 
-	if v, ok := interface{}(m.GetMetricsSink()).(interface{ Validate() error }); ok {
+	if all {
+		switch v := interface{}(m.GetMetricsSink()).(type) {
+		case interface{ ValidateAll() error }:
+			if err := v.ValidateAll(); err != nil {
+				errors = append(errors, BootstrapValidationError{
+					field:  "MetricsSink",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		case interface{ Validate() error }:
+			if err := v.Validate(); err != nil {
+				errors = append(errors, BootstrapValidationError{
+					field:  "MetricsSink",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		}
+	} else if v, ok := interface{}(m.GetMetricsSink()).(interface{ Validate() error }); ok {
 		if err := v.Validate(); err != nil {
 			return BootstrapValidationError{
 				field:  "MetricsSink",
@@ -129,13 +258,36 @@ func (m *Bootstrap) Validate() error {
 	}
 
 	if m.GetAdmin() == nil {
-		return BootstrapValidationError{
+		err := BootstrapValidationError{
 			field:  "Admin",
 			reason: "value is required",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
 	}
 
-	if v, ok := interface{}(m.GetAdmin()).(interface{ Validate() error }); ok {
+	if all {
+		switch v := interface{}(m.GetAdmin()).(type) {
+		case interface{ ValidateAll() error }:
+			if err := v.ValidateAll(); err != nil {
+				errors = append(errors, BootstrapValidationError{
+					field:  "Admin",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		case interface{ Validate() error }:
+			if err := v.Validate(); err != nil {
+				errors = append(errors, BootstrapValidationError{
+					field:  "Admin",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		}
+	} else if v, ok := interface{}(m.GetAdmin()).(interface{ Validate() error }); ok {
 		if err := v.Validate(); err != nil {
 			return BootstrapValidationError{
 				field:  "Admin",
@@ -145,8 +297,28 @@ func (m *Bootstrap) Validate() error {
 		}
 	}
 
+	if len(errors) > 0 {
+		return BootstrapMultiError(errors)
+	}
+
 	return nil
 }
+
+// BootstrapMultiError is an error wrapping multiple validation errors returned
+// by Bootstrap.ValidateAll() if the designated constraints aren't met.
+type BootstrapMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m BootstrapMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m BootstrapMultiError) AllErrors() []error { return m }
 
 // BootstrapValidationError is the validation error returned by
 // Bootstrap.Validate if the designated constraints aren't met.
@@ -203,20 +375,57 @@ var _ interface {
 } = BootstrapValidationError{}
 
 // Validate checks the field values on Server with the rules defined in the
-// proto definition for this message. If any rules are violated, an error is returned.
+// proto definition for this message. If any rules are violated, the first
+// error encountered is returned, or nil if there are no violations.
 func (m *Server) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on Server with the rules defined in the
+// proto definition for this message. If any rules are violated, the result is
+// a list of violation errors wrapped in ServerMultiError, or nil if none found.
+func (m *Server) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *Server) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
 
+	var errors []error
+
 	if m.GetAddress() == nil {
-		return ServerValidationError{
+		err := ServerValidationError{
 			field:  "Address",
 			reason: "value is required",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
 	}
 
-	if v, ok := interface{}(m.GetAddress()).(interface{ Validate() error }); ok {
+	if all {
+		switch v := interface{}(m.GetAddress()).(type) {
+		case interface{ ValidateAll() error }:
+			if err := v.ValidateAll(); err != nil {
+				errors = append(errors, ServerValidationError{
+					field:  "Address",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		case interface{ Validate() error }:
+			if err := v.Validate(); err != nil {
+				errors = append(errors, ServerValidationError{
+					field:  "Address",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		}
+	} else if v, ok := interface{}(m.GetAddress()).(interface{ Validate() error }); ok {
 		if err := v.Validate(); err != nil {
 			return ServerValidationError{
 				field:  "Address",
@@ -226,8 +435,28 @@ func (m *Server) Validate() error {
 		}
 	}
 
+	if len(errors) > 0 {
+		return ServerMultiError(errors)
+	}
+
 	return nil
 }
+
+// ServerMultiError is an error wrapping multiple validation errors returned by
+// Server.ValidateAll() if the designated constraints aren't met.
+type ServerMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m ServerMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m ServerMultiError) AllErrors() []error { return m }
 
 // ServerValidationError is the validation error returned by Server.Validate if
 // the designated constraints aren't met.
@@ -284,20 +513,58 @@ var _ interface {
 } = ServerValidationError{}
 
 // Validate checks the field values on Upstream with the rules defined in the
-// proto definition for this message. If any rules are violated, an error is returned.
+// proto definition for this message. If any rules are violated, the first
+// error encountered is returned, or nil if there are no violations.
 func (m *Upstream) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on Upstream with the rules defined in
+// the proto definition for this message. If any rules are violated, the
+// result is a list of violation errors wrapped in UpstreamMultiError, or nil
+// if none found.
+func (m *Upstream) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *Upstream) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
 
+	var errors []error
+
 	if m.GetAddress() == nil {
-		return UpstreamValidationError{
+		err := UpstreamValidationError{
 			field:  "Address",
 			reason: "value is required",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
 	}
 
-	if v, ok := interface{}(m.GetAddress()).(interface{ Validate() error }); ok {
+	if all {
+		switch v := interface{}(m.GetAddress()).(type) {
+		case interface{ ValidateAll() error }:
+			if err := v.ValidateAll(); err != nil {
+				errors = append(errors, UpstreamValidationError{
+					field:  "Address",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		case interface{ Validate() error }:
+			if err := v.Validate(); err != nil {
+				errors = append(errors, UpstreamValidationError{
+					field:  "Address",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		}
+	} else if v, ok := interface{}(m.GetAddress()).(interface{ Validate() error }); ok {
 		if err := v.Validate(); err != nil {
 			return UpstreamValidationError{
 				field:  "Address",
@@ -315,8 +582,28 @@ func (m *Upstream) Validate() error {
 
 	// no validation rules for RequestNodeMetadata
 
+	if len(errors) > 0 {
+		return UpstreamMultiError(errors)
+	}
+
 	return nil
 }
+
+// UpstreamMultiError is an error wrapping multiple validation errors returned
+// by Upstream.ValidateAll() if the designated constraints aren't met.
+type UpstreamMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m UpstreamMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m UpstreamMultiError) AllErrors() []error { return m }
 
 // UpstreamValidationError is the validation error returned by
 // Upstream.Validate if the designated constraints aren't met.
@@ -373,23 +660,61 @@ var _ interface {
 } = UpstreamValidationError{}
 
 // Validate checks the field values on Logging with the rules defined in the
-// proto definition for this message. If any rules are violated, an error is returned.
+// proto definition for this message. If any rules are violated, the first
+// error encountered is returned, or nil if there are no violations.
 func (m *Logging) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on Logging with the rules defined in the
+// proto definition for this message. If any rules are violated, the result is
+// a list of violation errors wrapped in LoggingMultiError, or nil if none found.
+func (m *Logging) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *Logging) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
 
+	var errors []error
+
 	// no validation rules for Path
 
 	if _, ok := Logging_Level_name[int32(m.GetLevel())]; !ok {
-		return LoggingValidationError{
+		err := LoggingValidationError{
 			field:  "Level",
 			reason: "value must be one of the defined enum values",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	if len(errors) > 0 {
+		return LoggingMultiError(errors)
 	}
 
 	return nil
 }
+
+// LoggingMultiError is an error wrapping multiple validation errors returned
+// by Logging.ValidateAll() if the designated constraints aren't met.
+type LoggingMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m LoggingMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m LoggingMultiError) AllErrors() []error { return m }
 
 // LoggingValidationError is the validation error returned by Logging.Validate
 // if the designated constraints aren't met.
@@ -446,44 +771,91 @@ var _ interface {
 } = LoggingValidationError{}
 
 // Validate checks the field values on Cache with the rules defined in the
-// proto definition for this message. If any rules are violated, an error is returned.
+// proto definition for this message. If any rules are violated, the first
+// error encountered is returned, or nil if there are no violations.
 func (m *Cache) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on Cache with the rules defined in the
+// proto definition for this message. If any rules are violated, the result is
+// a list of violation errors wrapped in CacheMultiError, or nil if none found.
+func (m *Cache) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *Cache) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
 
+	var errors []error
+
 	if m.GetTtl() == nil {
-		return CacheValidationError{
+		err := CacheValidationError{
 			field:  "Ttl",
 			reason: "value is required",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
 	}
 
 	if d := m.GetTtl(); d != nil {
-		dur, err := ptypes.Duration(d)
+		dur, err := d.AsDuration(), d.CheckValid()
 		if err != nil {
-			return CacheValidationError{
+			err = CacheValidationError{
 				field:  "Ttl",
 				reason: "value is not a valid duration",
 				cause:  err,
 			}
-		}
-
-		gte := time.Duration(0*time.Second + 0*time.Nanosecond)
-
-		if dur < gte {
-			return CacheValidationError{
-				field:  "Ttl",
-				reason: "value must be greater than or equal to 0s",
+			if !all {
+				return err
 			}
-		}
+			errors = append(errors, err)
+		} else {
 
+			gte := time.Duration(0*time.Second + 0*time.Nanosecond)
+
+			if dur < gte {
+				err := CacheValidationError{
+					field:  "Ttl",
+					reason: "value must be greater than or equal to 0s",
+				}
+				if !all {
+					return err
+				}
+				errors = append(errors, err)
+			}
+
+		}
 	}
 
 	// no validation rules for MaxEntries
 
+	if len(errors) > 0 {
+		return CacheMultiError(errors)
+	}
+
 	return nil
 }
+
+// CacheMultiError is an error wrapping multiple validation errors returned by
+// Cache.ValidateAll() if the designated constraints aren't met.
+type CacheMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m CacheMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m CacheMultiError) AllErrors() []error { return m }
 
 // CacheValidationError is the validation error returned by Cache.Validate if
 // the designated constraints aren't met.
@@ -540,27 +912,53 @@ var _ interface {
 } = CacheValidationError{}
 
 // Validate checks the field values on SocketAddress with the rules defined in
-// the proto definition for this message. If any rules are violated, an error
-// is returned.
+// the proto definition for this message. If any rules are violated, the first
+// error encountered is returned, or nil if there are no violations.
 func (m *SocketAddress) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on SocketAddress with the rules defined
+// in the proto definition for this message. If any rules are violated, the
+// result is a list of violation errors wrapped in SocketAddressMultiError, or
+// nil if none found.
+func (m *SocketAddress) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *SocketAddress) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
 
+	var errors []error
+
 	if err := m._validateHostname(m.GetAddress()); err != nil {
 		if ip := net.ParseIP(m.GetAddress()); ip == nil {
-			return SocketAddressValidationError{
+			err := SocketAddressValidationError{
 				field:  "Address",
 				reason: "value must be a valid hostname, or ip address",
 			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
 		}
 	}
 
 	if m.GetPortValue() > 65535 {
-		return SocketAddressValidationError{
+		err := SocketAddressValidationError{
 			field:  "PortValue",
 			reason: "value must be less than or equal to 65535",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	if len(errors) > 0 {
+		return SocketAddressMultiError(errors)
 	}
 
 	return nil
@@ -595,6 +993,23 @@ func (m *SocketAddress) _validateHostname(host string) error {
 
 	return nil
 }
+
+// SocketAddressMultiError is an error wrapping multiple validation errors
+// returned by SocketAddress.ValidateAll() if the designated constraints
+// aren't met.
+type SocketAddressMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m SocketAddressMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m SocketAddressMultiError) AllErrors() []error { return m }
 
 // SocketAddressValidationError is the validation error returned by
 // SocketAddress.Validate if the designated constraints aren't met.
@@ -651,20 +1066,57 @@ var _ interface {
 } = SocketAddressValidationError{}
 
 // Validate checks the field values on Admin with the rules defined in the
-// proto definition for this message. If any rules are violated, an error is returned.
+// proto definition for this message. If any rules are violated, the first
+// error encountered is returned, or nil if there are no violations.
 func (m *Admin) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on Admin with the rules defined in the
+// proto definition for this message. If any rules are violated, the result is
+// a list of violation errors wrapped in AdminMultiError, or nil if none found.
+func (m *Admin) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *Admin) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
 
+	var errors []error
+
 	if m.GetAddress() == nil {
-		return AdminValidationError{
+		err := AdminValidationError{
 			field:  "Address",
 			reason: "value is required",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
 	}
 
-	if v, ok := interface{}(m.GetAddress()).(interface{ Validate() error }); ok {
+	if all {
+		switch v := interface{}(m.GetAddress()).(type) {
+		case interface{ ValidateAll() error }:
+			if err := v.ValidateAll(); err != nil {
+				errors = append(errors, AdminValidationError{
+					field:  "Address",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		case interface{ Validate() error }:
+			if err := v.Validate(); err != nil {
+				errors = append(errors, AdminValidationError{
+					field:  "Address",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		}
+	} else if v, ok := interface{}(m.GetAddress()).(interface{ Validate() error }); ok {
 		if err := v.Validate(); err != nil {
 			return AdminValidationError{
 				field:  "Address",
@@ -674,8 +1126,28 @@ func (m *Admin) Validate() error {
 		}
 	}
 
+	if len(errors) > 0 {
+		return AdminMultiError(errors)
+	}
+
 	return nil
 }
+
+// AdminMultiError is an error wrapping multiple validation errors returned by
+// Admin.ValidateAll() if the designated constraints aren't met.
+type AdminMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m AdminMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m AdminMultiError) AllErrors() []error { return m }
 
 // AdminValidationError is the validation error returned by Admin.Validate if
 // the designated constraints aren't met.
@@ -732,18 +1204,62 @@ var _ interface {
 } = AdminValidationError{}
 
 // Validate checks the field values on MetricsSink with the rules defined in
-// the proto definition for this message. If any rules are violated, an error
-// is returned.
+// the proto definition for this message. If any rules are violated, the first
+// error encountered is returned, or nil if there are no violations.
 func (m *MetricsSink) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on MetricsSink with the rules defined in
+// the proto definition for this message. If any rules are violated, the
+// result is a list of violation errors wrapped in MetricsSinkMultiError, or
+// nil if none found.
+func (m *MetricsSink) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *MetricsSink) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
 
-	switch m.Type.(type) {
+	var errors []error
 
+	oneofTypePresent := false
+	switch v := m.Type.(type) {
 	case *MetricsSink_Statsd:
+		if v == nil {
+			err := MetricsSinkValidationError{
+				field:  "Type",
+				reason: "oneof value cannot be a typed-nil",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
+		}
+		oneofTypePresent = true
 
-		if v, ok := interface{}(m.GetStatsd()).(interface{ Validate() error }); ok {
+		if all {
+			switch v := interface{}(m.GetStatsd()).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, MetricsSinkValidationError{
+						field:  "Statsd",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, MetricsSinkValidationError{
+						field:  "Statsd",
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(m.GetStatsd()).(interface{ Validate() error }); ok {
 			if err := v.Validate(); err != nil {
 				return MetricsSinkValidationError{
 					field:  "Statsd",
@@ -754,15 +1270,41 @@ func (m *MetricsSink) Validate() error {
 		}
 
 	default:
-		return MetricsSinkValidationError{
+		_ = v // ensures v is used
+	}
+	if !oneofTypePresent {
+		err := MetricsSinkValidationError{
 			field:  "Type",
 			reason: "value is required",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
 
+	if len(errors) > 0 {
+		return MetricsSinkMultiError(errors)
 	}
 
 	return nil
 }
+
+// MetricsSinkMultiError is an error wrapping multiple validation errors
+// returned by MetricsSink.ValidateAll() if the designated constraints aren't met.
+type MetricsSinkMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m MetricsSinkMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m MetricsSinkMultiError) AllErrors() []error { return m }
 
 // MetricsSinkValidationError is the validation error returned by
 // MetricsSink.Validate if the designated constraints aren't met.
@@ -819,20 +1361,57 @@ var _ interface {
 } = MetricsSinkValidationError{}
 
 // Validate checks the field values on Statsd with the rules defined in the
-// proto definition for this message. If any rules are violated, an error is returned.
+// proto definition for this message. If any rules are violated, the first
+// error encountered is returned, or nil if there are no violations.
 func (m *Statsd) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on Statsd with the rules defined in the
+// proto definition for this message. If any rules are violated, the result is
+// a list of violation errors wrapped in StatsdMultiError, or nil if none found.
+func (m *Statsd) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *Statsd) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
 
+	var errors []error
+
 	if m.GetAddress() == nil {
-		return StatsdValidationError{
+		err := StatsdValidationError{
 			field:  "Address",
 			reason: "value is required",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
 	}
 
-	if v, ok := interface{}(m.GetAddress()).(interface{ Validate() error }); ok {
+	if all {
+		switch v := interface{}(m.GetAddress()).(type) {
+		case interface{ ValidateAll() error }:
+			if err := v.ValidateAll(); err != nil {
+				errors = append(errors, StatsdValidationError{
+					field:  "Address",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		case interface{ Validate() error }:
+			if err := v.Validate(); err != nil {
+				errors = append(errors, StatsdValidationError{
+					field:  "Address",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		}
+	} else if v, ok := interface{}(m.GetAddress()).(interface{ Validate() error }); ok {
 		if err := v.Validate(); err != nil {
 			return StatsdValidationError{
 				field:  "Address",
@@ -843,42 +1422,79 @@ func (m *Statsd) Validate() error {
 	}
 
 	if len(m.GetRootPrefix()) < 1 {
-		return StatsdValidationError{
+		err := StatsdValidationError{
 			field:  "RootPrefix",
 			reason: "value length must be at least 1 bytes",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
 	}
 
 	if m.GetFlushInterval() == nil {
-		return StatsdValidationError{
+		err := StatsdValidationError{
 			field:  "FlushInterval",
 			reason: "value is required",
 		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
 	}
 
 	if d := m.GetFlushInterval(); d != nil {
-		dur, err := ptypes.Duration(d)
+		dur, err := d.AsDuration(), d.CheckValid()
 		if err != nil {
-			return StatsdValidationError{
+			err = StatsdValidationError{
 				field:  "FlushInterval",
 				reason: "value is not a valid duration",
 				cause:  err,
 			}
-		}
-
-		gte := time.Duration(0*time.Second + 0*time.Nanosecond)
-
-		if dur < gte {
-			return StatsdValidationError{
-				field:  "FlushInterval",
-				reason: "value must be greater than or equal to 0s",
+			if !all {
+				return err
 			}
-		}
+			errors = append(errors, err)
+		} else {
 
+			gte := time.Duration(0*time.Second + 0*time.Nanosecond)
+
+			if dur < gte {
+				err := StatsdValidationError{
+					field:  "FlushInterval",
+					reason: "value must be greater than or equal to 0s",
+				}
+				if !all {
+					return err
+				}
+				errors = append(errors, err)
+			}
+
+		}
+	}
+
+	if len(errors) > 0 {
+		return StatsdMultiError(errors)
 	}
 
 	return nil
 }
+
+// StatsdMultiError is an error wrapping multiple validation errors returned by
+// Statsd.ValidateAll() if the designated constraints aren't met.
+type StatsdMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m StatsdMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m StatsdMultiError) AllErrors() []error { return m }
 
 // StatsdValidationError is the validation error returned by Statsd.Validate if
 // the designated constraints aren't met.

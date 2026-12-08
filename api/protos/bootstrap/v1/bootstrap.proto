@@ -1,7 +1,7 @@
 syntax = "proto3";
 
 package bootstrap;
-option go_package = "bootstrap/v1;bootstrapv1";
+option go_package = "github.com/envoyproxy/xds-relay/pkg/api/bootstrap/v1;bootstrapv1";
 
 import "google/protobuf/duration.proto";
 import "validate/validate.proto";

@@ -25,6 +25,9 @@ tools. Nix must have the `nix-command` and `flakes` features enabled.
 If you use direnv with nix-direnv, `direnv allow` optionally loads the same shell.
 This is a development environment, not a sandboxed Nix build of the application;
 Go downloads modules using the committed `go.mod` and `go.sum`.
+Run `make unit` and `make compile` inside the shell. `make compile-protos`
+uses the shell's `protoc` and installs the pinned Go generators into `bin/`.
+Integration and end-to-end workflows are deferred and are not yet validated.
 
 ## Example
 
