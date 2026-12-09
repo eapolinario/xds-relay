@@ -47,6 +47,20 @@ func (u *upstreamResponseMap) exists(aggregatedKey string) bool {
 	return ok
 }
 
+// isCurrent reports whether done still identifies the upstream stream for the key.
+func (u *upstreamResponseMap) isCurrent(aggregatedKey string, done <-chan bool) bool {
+	channel, ok := u.internal.Load(aggregatedKey)
+	if !ok || channel.(upstreamResponseChannel).done != done {
+		return false
+	}
+	select {
+	case <-done:
+		return false
+	default:
+		return true
+	}
+}
+
 // add sets the response channel for the provided aggregated key. It also
 // initializes a done channel to be used during cleanup.
 func (u *upstreamResponseMap) add(

@@ -306,7 +306,9 @@ func (o *orchestrator) watchUpstream(
 				return
 			}
 			// Cache the response.
-			_, err := o.cache.SetResponse(aggregatedKey, x)
+			_, accepted, err := o.cache.SetResponseIf(aggregatedKey, x, func() bool {
+				return o.upstreamResponseMap.isCurrent(aggregatedKey, done)
+			})
 			if err != nil {
 				// TODO if set fails, we may need to retry upstream as well.
 				// Currently the fallback is to rely on a future response, but
@@ -316,6 +318,9 @@ func (o *orchestrator) watchUpstream(
 				// If we fail to cache the new response, log and return the old one.
 				o.logger.With("error", err).With("aggregated_key", aggregatedKey).
 					Error(ctx, "Failed to cache the response")
+			}
+			if err == nil && !accepted {
+				continue
 			}
 
 			// Get downstream watchers and fan out.

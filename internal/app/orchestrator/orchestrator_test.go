@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -534,4 +535,133 @@ func TestNACKRequest(t *testing.T) {
 	assert.Equal(t, 1, len(orchestrator.downstreamResponseMap.watches))
 	cancelWatch()
 	assert.Equal(t, 0, len(orchestrator.downstreamResponseMap.watches))
+}
+
+type sequencedUpstreamClient struct {
+	mu      sync.Mutex
+	streams []chan transport.Response
+	opened  chan int
+}
+
+func (c *sequencedUpstreamClient) OpenStream(transport.Request, string) (<-chan transport.Response, func()) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	stream := make(chan transport.Response, 1)
+	c.streams = append(c.streams, stream)
+	c.opened <- len(c.streams) - 1
+	return stream, func() {}
+}
+
+func (c *sequencedUpstreamClient) send(index int, response transport.Response) {
+	c.mu.Lock()
+	stream := c.streams[index]
+	c.mu.Unlock()
+	stream <- response
+}
+
+type gatedResponseCache struct {
+	cache.Cache
+	gateVersion string
+	gate        chan struct{}
+	entered     chan struct{}
+	completed   chan struct{}
+}
+
+func (c *gatedResponseCache) SetResponseIf(
+	key string,
+	response transport.Response,
+	shouldSet func() bool,
+) (*cache.RequestsStore, bool, error) {
+	if response.GetPayloadVersion() == c.gateVersion {
+		close(c.entered)
+		<-c.gate
+		defer close(c.completed)
+	}
+	return c.Cache.SetResponseIf(key, response, shouldSet)
+}
+
+func TestSupersededUpstreamCannotOverwriteNewerResponse(t *testing.T) {
+	scope := stats.NewMockScope("superseded_upstream")
+	upstreamClient := &sequencedUpstreamClient{opened: make(chan int, 2)}
+	orchestrator := &orchestrator{
+		logger:                log.MockLogger,
+		scope:                 scope,
+		mapper:                mapper.NewMock(t),
+		upstreamClient:        upstreamClient,
+		downstreamResponseMap: newDownstreamResponseMap(),
+		upstreamResponseMap:   newUpstreamResponseMap(),
+	}
+	const ttl = 50 * time.Millisecond
+	innerCache, err := cache.NewCache(100, orchestrator.onCacheEvicted, ttl, log.MockLogger, scope)
+	assert.NoError(t, err)
+	gatedCache := &gatedResponseCache{
+		Cache:       innerCache,
+		gateVersion: "2",
+		gate:        make(chan struct{}),
+		entered:     make(chan struct{}),
+		completed:   make(chan struct{}),
+	}
+	orchestrator.cache = gatedCache
+	defer orchestrator.upstreamResponseMap.deleteAll()
+
+	request := func() transport.Request {
+		return transport.NewRequestV3(&gcp.Request{
+			TypeUrl:     listenerTypeURL,
+			VersionInfo: "0",
+		})
+	}
+	reqOld := request()
+	_, cancelOld := orchestrator.CreateWatch(reqOld)
+	defer cancelOld()
+	assert.Equal(t, 0, <-upstreamClient.opened)
+
+	upstreamClient.send(0, transport.NewResponseV3(reqOld.GetRaw().V3, &discovery.DiscoveryResponse{
+		VersionInfo: "2",
+		TypeUrl:     listenerTypeURL,
+	}))
+	select {
+	case <-gatedCache.entered:
+	case <-time.After(time.Second):
+		t.Fatal("old upstream response did not reach the cache")
+	}
+
+	time.Sleep(2 * ttl)
+	_, cancelExpired := orchestrator.CreateWatch(request())
+	defer cancelExpired()
+	assert.Equal(t, 1, <-upstreamClient.opened)
+
+	reqNew := request()
+	newWatch, cancelNew := orchestrator.CreateWatch(reqNew)
+	defer cancelNew()
+	upstreamClient.send(1, transport.NewResponseV3(reqNew.GetRaw().V3, &discovery.DiscoveryResponse{
+		VersionInfo: "3",
+		TypeUrl:     listenerTypeURL,
+	}))
+	select {
+	case response := <-newWatch.GetChannel().V3:
+		got, err := response.GetDiscoveryResponse()
+		assert.NoError(t, err)
+		assert.Equal(t, "3", got.GetVersionInfo())
+	case <-time.After(time.Second):
+		t.Fatal("replacement upstream did not deliver version 3")
+	}
+
+	close(gatedCache.gate)
+	select {
+	case <-gatedCache.completed:
+	case <-time.After(time.Second):
+		t.Fatal("superseded upstream did not finish")
+	}
+
+	cached, err := orchestrator.cache.Fetch("lds")
+	assert.NoError(t, err)
+	assert.Equal(t, "3", cached.Resp.GetPayloadVersion())
+
+	select {
+	case response := <-newWatch.GetChannel().V3:
+		got, err := response.GetDiscoveryResponse()
+		assert.NoError(t, err)
+		assert.NotEqual(t, "2", got.GetVersionInfo(), "superseded response was sent after version 3")
+	case <-time.After(100 * time.Millisecond):
+	}
 }
