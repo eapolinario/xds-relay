@@ -665,3 +665,139 @@ func TestSupersededUpstreamCannotOverwriteNewerResponse(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 }
+
+type recordedUpstreamStream struct {
+	names    []string
+	channel  chan transport.Response
+	shutdown chan struct{}
+}
+
+type recordingUpstreamClient struct {
+	mu      sync.Mutex
+	streams []*recordedUpstreamStream
+	opened  chan *recordedUpstreamStream
+}
+
+func (c *recordingUpstreamClient) OpenStream(req transport.Request, _ string) (<-chan transport.Response, func()) {
+	stream := &recordedUpstreamStream{
+		names:    append([]string(nil), req.GetResourceNames()...),
+		channel:  make(chan transport.Response, 1),
+		shutdown: make(chan struct{}),
+	}
+	var once sync.Once
+	c.mu.Lock()
+	c.streams = append(c.streams, stream)
+	c.mu.Unlock()
+	c.opened <- stream
+	return stream.channel, func() { once.Do(func() { close(stream.shutdown) }) }
+}
+
+func TestUpstreamSubscriptionExpansionSupersedesStream(t *testing.T) {
+	scope := stats.NewMockScope("subscription_expansion")
+	upstreamClient := &recordingUpstreamClient{opened: make(chan *recordedUpstreamStream, 8)}
+	o := &orchestrator{
+		logger:                log.MockLogger,
+		scope:                 scope,
+		mapper:                mapper.NewMock(t),
+		upstreamClient:        upstreamClient,
+		downstreamResponseMap: newDownstreamResponseMap(),
+		upstreamResponseMap:   newUpstreamResponseMap(),
+	}
+	innerCache, err := cache.NewCache(100, o.onCacheEvicted, 0, log.MockLogger, scope)
+	assert.NoError(t, err)
+	o.cache = innerCache
+	defer o.upstreamResponseMap.deleteAll()
+
+	newReq := func(version string, names []string) transport.Request {
+		return transport.NewRequestV3(&gcp.Request{
+			TypeUrl:       listenerTypeURL,
+			VersionInfo:   version,
+			ResourceNames: names,
+		})
+	}
+
+	// Initial explicit subscription [a] opens stream 0.
+	w1, cancel1 := o.CreateWatch(newReq("", []string{"a"}))
+	defer cancel1()
+	s0 := <-upstreamClient.opened
+	assert.Equal(t, []string{"a"}, s0.names)
+
+	s0.channel <- transport.NewResponseV3(newReq("", []string{"a"}).GetRaw().V3, &discovery.DiscoveryResponse{
+		VersionInfo: "v1", TypeUrl: listenerTypeURL,
+	})
+	resp := <-w1.GetChannel().V3
+	assert.Equal(t, "v1", resp.GetResponseVersion())
+
+	// Growing subscription to [a, b] supersedes stream 0 with [a, b] and does not push stale [a] from cache.
+	w2, cancel2 := o.CreateWatch(newReq("", []string{"a", "b"}))
+	defer cancel2()
+	s1 := <-upstreamClient.opened
+	assert.Equal(t, []string{"a", "b"}, s1.names)
+	select {
+	case <-s0.shutdown:
+	case <-time.After(time.Second):
+		t.Fatal("superseded stream 0 was not shut down")
+	}
+	select {
+	case stale := <-w2.GetChannel().V3:
+		t.Fatalf("expected replacement stream response, got stale cached response %q", stale.GetResponseVersion())
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	// Closing superseded stream 0's response channel must not evict the cache or close stream 1.
+	close(s0.channel)
+
+	// Overlapping growth [a, c] produces sorted union [a, b, c] and shuts down stream 1.
+	_, cancel3 := o.CreateWatch(newReq("", []string{"a", "c"}))
+	defer cancel3()
+	s2 := <-upstreamClient.opened
+	assert.Equal(t, []string{"a", "b", "c"}, s2.names)
+	select {
+	case <-s1.shutdown:
+	case <-time.After(time.Second):
+		t.Fatal("superseded stream 1 was not shut down")
+	}
+
+	// Reordered subset [b, a] is already covered by [a, b, c] and reuses stream 2.
+	_, cancel4 := o.CreateWatch(newReq("", []string{"b", "a"}))
+	defer cancel4()
+	select {
+	case unexpected := <-upstreamClient.opened:
+		t.Fatalf("subset subscription unexpectedly opened stream with %v", unexpected.names)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	// Wildcard (empty ResourceNames) subsumes explicit names and supersedes stream 2.
+	wWildcard, cancelWildcard := o.CreateWatch(newReq("", nil))
+	defer cancelWildcard()
+	s3 := <-upstreamClient.opened
+	assert.Empty(t, s3.names)
+	select {
+	case <-s2.shutdown:
+	case <-time.After(time.Second):
+		t.Fatal("superseded stream 2 was not shut down")
+	}
+
+	// Any explicit subscription after wildcard reuses the wildcard stream.
+	_, cancel5 := o.CreateWatch(newReq("", []string{"d"}))
+	defer cancel5()
+	select {
+	case unexpected := <-upstreamClient.opened:
+		t.Fatalf("explicit subscription after wildcard unexpectedly opened stream with %v", unexpected.names)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	// Current wildcard stream delivers updates cleanly after earlier superseded streams closed.
+	s3.channel <- transport.NewResponseV3(newReq("", nil).GetRaw().V3, &discovery.DiscoveryResponse{
+		VersionInfo: "v2", TypeUrl: listenerTypeURL,
+	})
+	select {
+	case got := <-wWildcard.GetChannel().V3:
+		assert.Equal(t, "v2", got.GetResponseVersion())
+	case <-time.After(time.Second):
+		t.Fatal("current wildcard stream did not deliver v2")
+	}
+	cached, err := o.cache.Fetch("lds")
+	assert.NoError(t, err)
+	assert.Equal(t, "v2", cached.Resp.GetPayloadVersion())
+}

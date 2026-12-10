@@ -178,16 +178,23 @@ are treated as opaque, not lexically or numerically ordered.
 This protocol-level test uses independent resource bags, not an Envoy-valid
 cross-type dependency graph; the fleet property covers applied configurations.
 
+`TestSotWSubscriptionGrowthPreservesExistingResources` covers explicit EDS and
+RDS subscription expansion (`[A] -> [A, B]`) when both requests map to the same
+aggregated key: the relay supersedes the upstream stream with the union of
+subscribed names, serves newly subscribed names immediately at the current
+version (and from cache for later subscribers), preserves existing resources,
+and filters responses per downstream watch so narrower subscribers receive only
+their requested subset.
+
 | API surface | Coverage |
 | --- | --- |
-| v3 SotW CDS, EDS, RDS, LDS streams | Generated exact resource/content checks and real-Envoy convergence |
+| v3 SotW CDS, EDS, RDS, LDS streams | Generated exact resource/content checks, subscription growth, and real-Envoy convergence |
 | Fetch and delta methods for those four services | Must return `Unimplemented` |
 | ADS, LEDS, SRDS, VHDS, SDS, RTDS, ECDS methods | Not registered; must return `Unimplemented` |
 
 This covers the relay's supported discovery methods and these explicit unsupported
 boundaries, not the entire Envoy xDS schema. It does not claim support for every
-resource type, transport, field, extension, NACK/retry policy, or arbitrary
-subscription transition.
+resource type, transport, field, extension, or NACK/retry policy.
 
 Rapid generates and shrinks resource counts, memberships, payload profiles, and
 command sequences; seeds/failure files make them replayable. Oracle tests deliberately
