@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -33,6 +34,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/types/known/durationpb"
 )
 
 const (
@@ -172,7 +174,13 @@ func TestSnapshotCacheSingleEnvoyAndXdsRelayServer(t *testing.T) {
 	require.NoError(t, expectTCPState(net.JoinHostPort("127.0.0.1", strconv.Itoa(adminPort)), false))
 }
 
-func writeRelayConfig(t *testing.T, origin string, grpcPort, adminPort int) string {
+func writeRelayConfig(t testHarness, origin string, grpcPort, adminPort int) string {
+	t.Helper()
+	return writeRelayConfigWithTTL(t, origin, grpcPort, adminPort, 0)
+}
+
+// writeRelayConfigWithTTL overrides the cache TTL when ttl is positive.
+func writeRelayConfigWithTTL(t testHarness, origin string, grpcPort, adminPort int, ttl time.Duration) string {
 	t.Helper()
 	data, err := os.ReadFile("integration/testdata/bootstrap_configuration_e2e.yaml")
 	require.NoError(t, err)
@@ -186,6 +194,9 @@ func writeRelayConfig(t *testing.T, origin string, grpcPort, adminPort int) stri
 	config.OriginServer.Address.PortValue = checkedPort(port)
 	config.Server.Address.PortValue = checkedPort(grpcPort)
 	config.Admin.Address.PortValue = checkedPort(adminPort)
+	if ttl > 0 {
+		config.Cache.Ttl = durationpb.New(ttl)
+	}
 	data, err = protojson.Marshal(&config)
 	require.NoError(t, err)
 	path := filepath.Join(t.TempDir(), "relay.json")
@@ -193,7 +204,7 @@ func writeRelayConfig(t *testing.T, origin string, grpcPort, adminPort int) stri
 	return path
 }
 
-func writeEnvoyConfig(t *testing.T, grpcPort, adminPort int, nodeID string) string {
+func writeEnvoyConfig(t testHarness, grpcPort, adminPort int, nodeID string) string {
 	t.Helper()
 	data, err := os.ReadFile("integration/testdata/envoy_bootstrap_v3.yaml")
 	require.NoError(t, err)
@@ -210,15 +221,27 @@ func writeEnvoyConfig(t *testing.T, grpcPort, adminPort int, nodeID string) stri
 	return path
 }
 
-func reservePorts(t *testing.T, count int) []net.Listener {
+var (
+	e2ePortsMu  sync.Mutex
+	nextE2EPort = 20_000
+)
+
+func reservePorts(t testHarness, count int) []net.Listener {
 	t.Helper()
+	e2ePortsMu.Lock()
+	defer e2ePortsMu.Unlock()
+
+	// Keep child-process ports below Docker's ephemeral range so outbound connections
+	// cannot claim them between closing a reservation and starting or restarting a process.
 	for attempt := 0; attempt < 100; attempt++ {
-		first, err := net.Listen("tcp", "127.0.0.1:0")
-		require.NoError(t, err)
-		listeners := []net.Listener{first}
-		base := portOf(first)
-		for offset := 1; offset < count && base+offset <= 65535; offset++ {
-			listener, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(base+offset)))
+		if nextE2EPort+count > 30_000 {
+			nextE2EPort = 20_000
+		}
+		base := nextE2EPort
+		nextE2EPort += count
+		listeners := make([]net.Listener, 0, count)
+		for port := base; port < base+count; port++ {
+			listener, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 			if err != nil {
 				break
 			}
@@ -251,7 +274,7 @@ func checkedPort(port int) uint32 {
 	return uint32(port)
 }
 
-func releasePorts(t *testing.T, listeners []net.Listener) {
+func releasePorts(t testHarness, listeners []net.Listener) {
 	t.Helper()
 	for _, listener := range listeners {
 		require.NoError(t, listener.Close())
@@ -259,7 +282,7 @@ func releasePorts(t *testing.T, listeners []net.Listener) {
 }
 
 func waitUntil(
-	t *testing.T, parent context.Context, description string, processes []*managedProcess, probe func() error,
+	t testHarness, parent context.Context, description string, processes []*managedProcess, probe func() error,
 ) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(parent, 15*time.Second)
@@ -286,7 +309,25 @@ func waitUntil(
 	}
 }
 
+const maxHTTPResponseBytes = 16 << 20
+
+func (m *managementServer) streamCount(typeURL string) int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.streams[typeURL])
+}
+
+func (m *managementServer) activeStreamCount(typeURL string) int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.activeStreams[typeURL])
+}
+
 func readHTTP(client *http.Client, method, url string) (int, []byte, error) {
+	return readHTTPWithLimit(client, method, url, maxHTTPResponseBytes)
+}
+
+func readHTTPWithLimit(client *http.Client, method, url string, maxBytes int64) (int, []byte, error) {
 	request, err := http.NewRequest(method, url, nil)
 	if err != nil {
 		return 0, nil, err
@@ -296,7 +337,10 @@ func readHTTP(client *http.Client, method, url string) (int, []byte, error) {
 		return 0, nil, err
 	}
 	defer response.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(response.Body, 4<<20))
+	body, err := io.ReadAll(io.LimitReader(response.Body, maxBytes+1))
+	if err == nil && int64(len(body)) > maxBytes {
+		return response.StatusCode, nil, fmt.Errorf("%s %s exceeded %d-byte response limit", method, url, maxBytes)
+	}
 	return response.StatusCode, body, err
 }
 
@@ -517,7 +561,7 @@ func expectV2Unimplemented(t *testing.T, parent context.Context, address string)
 	require.Equal(t, codes.Unimplemented, status.Code(err), "v2 stream error: %v", err)
 }
 
-func stopProcess(t *testing.T, ctx context.Context, process *managedProcess, signal os.Signal) {
+func stopProcess(t testHarness, ctx context.Context, process *managedProcess, signal os.Signal) {
 	t.Helper()
 	require.NoError(t, process.cmd.Process.Signal(signal))
 	select {

@@ -21,8 +21,10 @@ integration-tests: compile compile-validator-tool  ## Run integration tests
 	go test -mod=readonly -tags integration -count=1 -timeout=2m -v ./integration/
 
 .PHONY: e2e-tests
+E2E_TEST_TIMEOUT ?= 8m
 e2e-tests: compile ## Run e2e tests
-	go test -mod=readonly -parallel 1 -tags end2end,docker -count=1 -timeout=3m -v ./integration/
+	RAPID_CHECKS=$${RAPID_CHECKS:-5} go test -mod=readonly -parallel 1 -tags end2end,docker \
+		-count=1 -timeout=$(E2E_TEST_TIMEOUT) -v ./integration/
 
 .PHONY: compile-protos
 compile-protos: ## Compile proto files
