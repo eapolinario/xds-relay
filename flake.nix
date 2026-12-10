@@ -20,6 +20,7 @@
               go_1_27
               gnumake
               golangci-lint
+              gopls
               gotools
               protobuf
               bash
