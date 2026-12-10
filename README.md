@@ -71,12 +71,15 @@ first, then run:
 go mod download
 make build-e2e-tests-docker-image
 make setup
+mkdir -p testdata/rapid
 docker run --rm --network none \
   --mount type=bind,src="$PWD",dst=/xds-relay,readonly \
   --mount type=bind,src="$(go env GOMODCACHE)",dst=/go/pkg/mod,readonly \
+  --mount type=bind,src="$PWD/testdata/rapid",dst=/xds-relay/testdata/rapid \
   --tmpfs /xds-relay/bin:exec,mode=0755 \
   -e GOPROXY=off -e GOSUMDB=off -e GOTOOLCHAIN=local \
   -e GOFLAGS="-buildvcs=false -race" \
+  -e RAPID_CHECKS -e RAPID_SEED -e RAPID_FAILFILE \
   xds-relay-e2e make e2e-tests
 ```
 
@@ -94,6 +97,106 @@ one during a management-server outage, checks migration onto the surviving
 relay and cached discovery, then cold-starts the failed relays and verifies
 fleet-wide convergence after resource removal and re-addition. Background
 traffic for the unaffected group must remain correct throughout.
+
+[Rapid](https://pkg.go.dev/pgregory.net/rapid) generates state-machine traces
+with tenant configuration changes (including zero application services),
+Envoy and relay restarts, and control-plane outages. The test compares each
+Envoy's active resources and HTTP responses against the independent desired-state
+model and checks stability after convergence.
+
+The property fleet has three relays and eight Envoys: three relay-connected
+Envoys and one direct-to-origin witness per tenant. Each trace generates a
+checkpointed resize sequence plus 1-8 additional commands, cache TTLs of
+1s/3s/1m, bursts of 1-5 updates with 0-150ms gaps,
+and publication storms targeting 2-40ms intervals for 1-4s. Snapshot construction
+and delivery can make the actual publication interval longer.
+
+Generated snapshots vary independently between zero and twelve application
+services (plus an always-present sentinel), 0/1/8/64 routes per service, and
+0/1/32 KiB of metadata padding per cluster/route/listener resource and per EDS
+endpoint. CDS, EDS, RDS, and LDS all vary in resource count and bytes.
+Application services also vary their membership in a pool of four real backend
+endpoints independently of service count.
+The sentinel always retains one endpoint and one route. This is not a
+high-endpoint-count or message-size-limit test.
+The test logs actual serialized protobuf resource bytes per xDS type
+(excluding response envelopes) at each convergence checkpoint.
+`TestEnvoyFleetPayloadBounds` also forces largest-to-smallest and
+smallest-to-largest transitions, independently of Rapid's random choices.
+
+All eight Envoys are sampled concurrently through `/config_dump?include_eds`.
+Within each tenant, normalized active CDS/EDS/RDS/LDS resource bodies must
+match the witness, and each instance must match the desired resource sets,
+generation metadata, padding, route counts, backend responses, and removed
+listener sockets. Only validated process-local listener ports are normalized;
+endpoint addresses and filter/route content remain significant. EDS endpoint
+sets are order-independent; route order remains significant. Dump versions,
+timestamps, warming/draining resources, and bootstrap resources are excluded.
+Fresh HTTP connections also exercise the first and last additional route.
+
+After each generated action finishes (including its publications and restart
+operations), all Envoys must match within **15s**, with at most **5s observed
+spread** between their matching-run start samples. A mismatch resets that
+Envoy's matching-run timestamp. Five additional successful fleet samples,
+125ms apart, check for late regressions. These are local test budgets, not
+production SLAs: sampling, HTTP, parsing, and scheduling overhead count toward
+the measurements, and no atomic cross-Envoy snapshot or exact worker activation
+time is available. The bounds exclude the action itself, including origin
+outages and publication storms; they assert recovery after quiescence rather
+than delivery of every intermediate update.
+
+`make e2e-tests` runs five traces by default. Set `RAPID_CHECKS` for more
+(for long runs, pass `E2E_TEST_TIMEOUT=20m` to `make`). Rapid shrinks failing
+traces and prints the failure seed; set `RAPID_CHECKS=1` and `RAPID_SEED` to
+retry that case, or set `RAPID_FAILFILE` to replay the smaller trace saved under
+`testdata/rapid/` on a writable run.
+
+### Correctness properties and xDS API boundary
+
+Every fleet trace checks empty application state, service growth, service
+shrinkage, endpoint removal down to zero, removal of every route, and re-addition
+of services/routes with a different endpoint subset. It checks each of these
+states before continuing, so a burst cannot hide a missing removal. The model
+requires exact EDS endpoint addresses/ports as well as CDS/EDS/RDS/LDS resource
+sets. Backend response bodies identify the tenant, service, revision, and endpoint:
+traffic from a removed endpoint or the wrong tenant is a correctness failure.
+Zero endpoints must yield HTTP 503; zero routes must yield HTTP 404.
+
+`TestXdsSotWResourceMembership` independently exercises all four registered
+v3 state-of-the-world streaming APIs. Each generated trace grows, shrinks,
+re-adds, and finally deletes every resource, with independent CDS/EDS/RDS/LDS
+counts between 0 and 12 and changing resource membership and payloads.
+Two relay subscribers and one direct-origin subscriber must receive exactly
+the published protobuf resources: no lost, duplicated, stale, or retained
+deleted items. The test ACKs responses and reconnects a relay subscriber after
+every update to check the cache, including empty sets. CDS/LDS use wildcard
+subscriptions; EDS/RDS explicitly subscribe to the generated name universe.
+An identical retransmission of the last accepted response is ACKed and checked,
+but does not satisfy the next checkpoint. Changed same-version payloads and
+regressions behind the last accepted version fail; version strings themselves
+are treated as opaque, not lexically or numerically ordered.
+This protocol-level test uses independent resource bags, not an Envoy-valid
+cross-type dependency graph; the fleet property covers applied configurations.
+
+| API surface | Coverage |
+| --- | --- |
+| v3 SotW CDS, EDS, RDS, LDS streams | Generated exact resource/content checks and real-Envoy convergence |
+| Fetch and delta methods for those four services | Must return `Unimplemented` |
+| ADS, LEDS, SRDS, VHDS, SDS, RTDS, ECDS methods | Not registered; must return `Unimplemented` |
+
+This covers the relay's supported discovery methods and these explicit unsupported
+boundaries, not the entire Envoy xDS schema. It does not claim support for every
+resource type, transport, field, extension, NACK/retry policy, or arbitrary
+subscription transition.
+
+Rapid generates and shrinks resource counts, memberships, payload profiles, and
+command sequences; seeds/failure files make them replayable. Oracle tests deliberately
+corrupt responses to verify that lost, duplicate, retained, and changed resources
+are rejected for every supported type. Those are mutation checks, not newly found
+production bugs. Separately, the deterministic stale-upstream regression reproduced
+a real old-worker overwrite; the in-process synchronization property in the PR stack
+detects and shrinks that failure when its ownership guard is removed. Passing
+generated real-Envoy traces must not be reported as discovering that original bug.
 
 ## Example
 

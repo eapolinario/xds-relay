@@ -8,3 +8,5 @@ vendor/
 # IDE settings
 .idea/
 .vscode
+# Rapid property-test failure files
+**/testdata/rapid/

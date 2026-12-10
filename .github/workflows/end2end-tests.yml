@@ -5,6 +5,15 @@ on:
   pull_request:
     branches: [master]
   workflow_dispatch:
+    inputs:
+      rapid_checks:
+        description: "Override RAPID_CHECKS (default 5)"
+        required: false
+        type: string
+      rapid_seed:
+        description: "Replay a specific RAPID_SEED"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -22,12 +31,18 @@ jobs:
       - name: Build test image
         run: make build-e2e-tests-docker-image
       - name: Run isolated Envoy end-to-end tests
+        env:
+          INPUT_RAPID_CHECKS: ${{ inputs.rapid_checks }}
+          INPUT_RAPID_SEED: ${{ inputs.rapid_seed }}
         run: |
           make setup
+          if [ -n "${INPUT_RAPID_CHECKS}" ]; then export RAPID_CHECKS="${INPUT_RAPID_CHECKS}"; fi
+          if [ -n "${INPUT_RAPID_SEED}" ]; then export RAPID_SEED="${INPUT_RAPID_SEED}"; fi
           docker run --rm --network none \
             --mount type=bind,src="${{ github.workspace }}",dst=/xds-relay,readonly \
             --mount type=bind,src="$(go env GOMODCACHE)",dst=/go/pkg/mod,readonly \
             --tmpfs /xds-relay/bin:exec,mode=0755 \
             -e GOPROXY=off -e GOSUMDB=off -e GOTOOLCHAIN=local \
             -e GOFLAGS="-buildvcs=false -race" \
+            -e RAPID_CHECKS -e RAPID_SEED \
             xds-relay-e2e make e2e-tests

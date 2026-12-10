@@ -10,11 +10,23 @@ import (
 	"strings"
 	"sync"
 	"syscall"
-	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 )
+
+type testHarness interface {
+	Helper()
+	Cleanup(func())
+	TempDir() string
+	Error(args ...any)
+	Errorf(format string, args ...any)
+	Fatal(args ...any)
+	Fatalf(format string, args ...any)
+	FailNow()
+	Failed() bool
+	Logf(format string, args ...any)
+}
 
 type synchronizedBuffer struct {
 	mu  sync.Mutex
@@ -49,7 +61,7 @@ type managedProcess struct {
 	waitErr error
 }
 
-func startProcess(t *testing.T, cmd *exec.Cmd) *managedProcess {
+func startProcess(t testHarness, cmd *exec.Cmd) *managedProcess {
 	t.Helper()
 	process := &managedProcess{cmd: cmd, done: make(chan struct{})}
 	cmd.Stdout = &process.output

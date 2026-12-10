@@ -7,7 +7,6 @@ import (
 	"net"
 	"os"
 	"sync"
-	"testing"
 	"time"
 
 	corev3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
@@ -37,12 +36,12 @@ type managementServer struct {
 	activeStreams map[string]map[int64]struct{}
 }
 
-func startManagementServer(t *testing.T) *managementServer {
+func startManagementServer(t testHarness) *managementServer {
 	t.Helper()
 	return startManagementServerAt(t, "127.0.0.1:0")
 }
 
-func startManagementServerAt(t *testing.T, address string) *managementServer {
+func startManagementServerAt(t testHarness, address string) *managementServer {
 	t.Helper()
 	listener, err := net.Listen("tcp", address)
 	require.NoError(t, err)
@@ -93,19 +92,7 @@ func startManagementServerAt(t *testing.T, address string) *managementServer {
 	return m
 }
 
-func (m *managementServer) streamCount(typeURL string) int {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return len(m.streams[typeURL])
-}
-
-func (m *managementServer) activeStreamCount(typeURL string) int {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return len(m.activeStreams[typeURL])
-}
-
-func (m *managementServer) stop(t *testing.T) {
+func (m *managementServer) stop(t testHarness) {
 	t.Helper()
 	m.stopOnce.Do(func() {
 		m.cancel()
