@@ -39,6 +39,29 @@ Go downloads modules using the committed `go.mod` and `go.sum`.
 Run `make unit` and `make compile` inside the shell. `make compile-protos`
 uses the shell's `protoc` and installs the pinned Go generators into `bin/`.
 
+### Synchronization property tests
+
+The unit suite uses Rapid and Go's `testing/synctest` to generate and shrink
+orchestrator schedules. Commands subscribe/cancel downstream watches, publish
+responses, hold/release upstream writes, and evict cache entries across two keys.
+An independent model checks cache contents, stream ownership, subscription
+membership, downstream delivery, and watch closure after every command.
+Held writes can outlive several replacement streams. Explicit eviction exercises
+the shared TTL/LRU cleanup callback, not the TTL clock or LRU selection policy.
+The tests use real orchestrator, cache, and watch implementations with a controlled
+upstream and cache-write gates; they do not simulate gRPC or Envoy scheduling.
+
+Run a larger race-enabled campaign in the development shell:
+
+```sh
+go test -race -count=1 ./internal/app/orchestrator \
+  -run TestUpstreamSynchronizationProperties -rapid.checks=10000
+```
+
+Failures report a seed and save a shrunk case under the package's
+`testdata/rapid/` directory. Replay with `-rapid.seed=<reported-seed>` or
+`-rapid.failfile=<reported-path>`, using the same test selector.
+
 Run `make integration-tests` to build the CLI tools and test configuration,
 upstream discovery, and shutdown. For the Envoy end-to-end test, Docker must
 be available; populate the Go module cache and create the `bin/` mountpoint
