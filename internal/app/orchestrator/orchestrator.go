@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	gcpv3 "github.com/envoyproxy/go-control-plane/pkg/cache/v3"
 	bootstrapv1 "github.com/envoyproxy/xds-relay/pkg/api/bootstrap/v1"
 	"github.com/uber-go/tally/v4"
 
@@ -128,6 +129,10 @@ func New(
 // Cancel is an optional function to release resources in the producer. If
 // provided, the consumer may call this function multiple times.
 func (o *orchestrator) CreateWatch(req transport.Request) (transport.Watch, func()) {
+	return o.createWatch(req, nil)
+}
+
+func (o *orchestrator) createWatch(req transport.Request, sub gcpv3.Subscription) (transport.Watch, func()) {
 	ctx := context.Background()
 
 	aggregatedKey, err := o.mapper.GetKey(req)
@@ -192,46 +197,53 @@ func (o *orchestrator) CreateWatch(req transport.Request) (transport.Watch, func
 		o.logger.With("error", err).With("aggregated_key", aggregatedKey).Warn(ctx, "failed to fetch aggregated key")
 	}
 
-	if cached != nil && cached.Resp != nil &&
-		cached.Resp.GetPayloadVersion() != req.GetVersionInfo() &&
-		req.GetError() == nil {
-		// If we have a cached response and the version is different,
-		// immediately push the result to the response channel.
-		go func() {
-			err := watch.Send(cached.Resp)
-			if err != nil {
-				// Sanity check that the channel isn't blocked. This shouldn't
-				// ever happen since the channel is newly created. Regardless,
-				// continue to create the watch.
-				o.logger.With("aggregated_key", aggregatedKey, "error", err).Warn(context.Background(),
-					"failed to push cached response")
-				metrics.OrchestratorWatchErrorsSubscope(o.scope, aggregatedKey).Counter(metrics.ErrorChannelFull).Inc(1)
-			} else {
-				metrics.OrchestratorWatchSubscope(o.scope, aggregatedKey).Counter(metrics.OrchestratorWatchFanouts).Inc(1)
-			}
-		}()
+	// Ensure an upstream stream is open for this aggregated key and covers
+	// req's requested resource names. If an existing stream tracks a narrower
+	// subscription, supersede it with the union of names.
+	respChannel, shutdown, opened, replaced := o.upstreamResponseMap.ensure(
+		aggregatedKey,
+		req,
+		func(upstreamReq transport.Request) (<-chan transport.Response, func()) {
+			return o.upstreamClient.OpenStream(upstreamReq, aggregatedKey)
+		},
+	)
+	if opened {
+		// Spin up a go routine to watch for upstream responses.
+		// One routine is opened per aggregate key.
+		o.logger.With("aggregated_key", aggregatedKey).Debug(ctx, "watching upstream")
+		go o.watchUpstream(ctx, aggregatedKey, respChannel.response, respChannel.done, shutdown)
 	}
 
-	// Check if we have a upstream stream open for this aggregated key. If not,
-	// open a stream with the representative request.
-	if !o.upstreamResponseMap.exists(aggregatedKey) {
-		upstreamResponseChan, shutdown := o.upstreamClient.OpenStream(req, aggregatedKey)
-		respChannel, upstreamOpenedPreviously := o.upstreamResponseMap.add(aggregatedKey, upstreamResponseChan)
-		if upstreamOpenedPreviously {
-			// A stream was opened previously due to a race between
-			// concurrent downstreams for the same aggregated key, between
-			// exists and add operations. In this event, simply close the
-			// slower stream and return the existing one.
-			shutdown()
-		} else {
-			// Spin up a go routine to watch for upstream responses.
-			// One routine is opened per aggregate key.
-			o.logger.With("aggregated_key", aggregatedKey).Debug(ctx, "watching upstream")
-			go o.watchUpstream(ctx, aggregatedKey, respChannel.response, respChannel.done, shutdown)
-		}
+	if !replaced && cached != nil && cached.Resp != nil && shouldSendCachedResponse(cached.Resp, req, sub) {
+		// If we have a cached response with a newer version or newly subscribed
+		// resources not yet returned on this stream, push it immediately.
+		go o.pushCachedResponse(aggregatedKey, watch, cached.Resp)
 	}
 
 	return watch, o.onCancelWatch(aggregatedKey, req)
+}
+
+func (o *orchestrator) pushCachedResponse(aggregatedKey string, watch transport.Watch, resp transport.Response) {
+	if err := watch.Send(resp); err != nil {
+		// Sanity check that the channel isn't blocked. This shouldn't
+		// ever happen since the channel is newly created. Regardless,
+		// continue to create the watch.
+		o.logger.With("aggregated_key", aggregatedKey, "error", err).Warn(context.Background(),
+			"failed to push cached response")
+		metrics.OrchestratorWatchErrorsSubscope(o.scope, aggregatedKey).Counter(metrics.ErrorChannelFull).Inc(1)
+		return
+	}
+	metrics.OrchestratorWatchSubscope(o.scope, aggregatedKey).Counter(metrics.OrchestratorWatchFanouts).Inc(1)
+}
+
+func shouldSendCachedResponse(cached transport.Response, req transport.Request, sub gcpv3.Subscription) bool {
+	if req.GetError() != nil {
+		return false
+	}
+	if cached.GetPayloadVersion() != req.GetVersionInfo() {
+		return true
+	}
+	return sub != nil && hasUnreturnedSubscribedResource(cached, sub)
 }
 
 // GetReadOnlyCache returns the request/response cache with only read-only methods exposed.
@@ -292,6 +304,10 @@ func (o *orchestrator) watchUpstream(
 		select {
 		case x, more := <-responseChannel:
 			if !more {
+				if !o.upstreamResponseMap.isCurrent(aggregatedKey, done) {
+					shutdownUpstream()
+					return
+				}
 				// A problem occurred fetching the response upstream, log retry.
 				o.logger.With("aggregated_key", aggregatedKey).Error(ctx, "upstream error")
 				metrics.OrchestratorWatchErrorsSubscope(o.scope, aggregatedKey).Counter(metrics.ErrorUpstreamFailure).Inc(1)
@@ -299,7 +315,7 @@ func (o *orchestrator) watchUpstream(
 				// TODO implement retry/back-off logic on error scenario.
 				// https://github.com/envoyproxy/xds-relay/issues/68
 				f, err := o.cache.Fetch(aggregatedKey)
-				if err == nil {
+				if err == nil && f != nil {
 					o.onCacheEvicted(aggregatedKey, *f)
 				}
 
