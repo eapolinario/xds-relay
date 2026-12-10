@@ -23,6 +23,10 @@ type Cache interface {
 	// SetResponse sets the cache response and returns the list of requests.
 	SetResponse(key string, resp transport.Response) (*RequestsStore, error)
 
+	// SetResponseIf sets the cache response only when shouldSet returns true.
+	// shouldSet runs while the cache lock is held and must not call this cache.
+	SetResponseIf(key string, resp transport.Response, shouldSet func() bool) (*RequestsStore, bool, error)
+
 	// AddRequest adds the request to the cache.
 	AddRequest(key string, req transport.Request) error
 
@@ -150,9 +154,32 @@ func (c *cache) Fetch(key string) (*Resource, error) {
 }
 
 func (c *cache) SetResponse(key string, response transport.Response) (*RequestsStore, error) {
+	requests, _, err := c.setResponse(key, response, nil)
+	return requests, err
+}
+
+func (c *cache) SetResponseIf(
+	key string,
+	response transport.Response,
+	shouldSet func() bool,
+) (*RequestsStore, bool, error) {
+	if shouldSet == nil {
+		return nil, false, fmt.Errorf("shouldSet must not be nil")
+	}
+	return c.setResponse(key, response, shouldSet)
+}
+
+func (c *cache) setResponse(
+	key string,
+	response transport.Response,
+	shouldSet func() bool,
+) (*RequestsStore, bool, error) {
 	c.cacheMu.Lock()
 	defer c.cacheMu.Unlock()
 	metrics.CacheSetSubscope(c.scope, key).Counter(metrics.CacheSetAttempt).Inc(1)
+	if shouldSet != nil && !shouldSet() {
+		return nil, false, nil
+	}
 	value, found := c.cache.Get(key)
 	if !found {
 		resource := Resource{
@@ -167,12 +194,12 @@ func (c *cache) SetResponse(key string, response transport.Response) (*RequestsS
 			"response_type", response.GetTypeURL(),
 			"response_version", response.GetPayloadVersion(),
 		).Debug(context.Background(), "set response")
-		return resource.Requests, nil
+		return resource.Requests, true, nil
 	}
 	resource, ok := value.(Resource)
 	if !ok {
 		metrics.CacheSetSubscope(c.scope, key).Counter(metrics.CacheSetError).Inc(1)
-		return nil, fmt.Errorf("unable to cast cache value to type resource for key: %s", key)
+		return nil, false, fmt.Errorf("unable to cast cache value to type resource for key: %s", key)
 	}
 	resource.Resp = response
 	resource.ExpirationTime = c.getExpirationTime(time.Now())
@@ -183,7 +210,7 @@ func (c *cache) SetResponse(key string, response transport.Response) (*RequestsS
 		"response_version", response.GetPayloadVersion(),
 	).Debug(context.Background(), "set response")
 	metrics.CacheSetSubscope(c.scope, key).Counter(metrics.CacheSetSuccess).Inc(1)
-	return resource.Requests, nil
+	return resource.Requests, true, nil
 }
 
 func (c *cache) AddRequest(key string, req transport.Request) error {
