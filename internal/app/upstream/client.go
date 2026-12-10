@@ -3,6 +3,7 @@ package upstream
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"math/big"
 	"sync"
@@ -341,11 +342,26 @@ func recv(
 				"version", resp.GetPayloadVersion()).Debug(ctx, "recv(): received response from upstream")
 			// recv() will be blocking if the response channel is blocked from the receiver
 			// (orchestrator). Timeout after 5 seconds. TODO make receive timeout configurable
+			timer := time.NewTimer(5 * time.Second)
 			select {
 			case response <- resp:
-				signal <- &version{version: resp.GetPayloadVersion(), nonce: resp.GetNonce()}
-			case <-time.After(5 * time.Second):
-				handleError(ctx, logger, aggregatedKey, "recv(): blocked on receiver", cancelFunc, err)
+				timer.Stop()
+				select {
+				case signal <- &version{version: resp.GetPayloadVersion(), nonce: resp.GetNonce()}:
+				case <-ctx.Done():
+					logger.With("aggregated_key", aggregatedKey,
+						"version", resp.GetPayloadVersion()).Debug(ctx, "recv(): context done")
+					return
+				}
+			case <-ctx.Done():
+				timer.Stop()
+				logger.With("aggregated_key", aggregatedKey,
+					"version", resp.GetPayloadVersion()).Debug(ctx, "recv(): context done")
+				return
+			case <-timer.C:
+				handleError(ctx, logger, aggregatedKey, "recv(): blocked on receiver", cancelFunc,
+					errors.New("timed out waiting for receiver"))
+				return
 			}
 		}
 	}
