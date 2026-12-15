@@ -34,6 +34,7 @@ func edsDumpHandler(o *orchestrator.Orchestrator) http.HandlerFunc {
 				Message: "Empty key",
 			})
 			_, _ = w.Write([]byte(s))
+			return
 		}
 
 		c := orchestrator.Orchestrator.GetReadOnlyCache(*o)
@@ -44,6 +45,11 @@ func edsDumpHandler(o *orchestrator.Orchestrator) http.HandlerFunc {
 				Message: err.Error(),
 			})
 			_, _ = w.Write([]byte(s))
+			return
+		}
+
+		if resp.Resp == nil {
+			writeNoCachedResponse(w, edsKey)
 			return
 		}
 
@@ -95,6 +101,7 @@ func versionHandler(o *orchestrator.Orchestrator) http.HandlerFunc {
 				Message: "Empty key",
 			})
 			_, _ = w.Write([]byte(s))
+			return
 		}
 
 		c := orchestrator.Orchestrator.GetReadOnlyCache(*o)
@@ -105,6 +112,11 @@ func versionHandler(o *orchestrator.Orchestrator) http.HandlerFunc {
 				Message: err.Error(),
 			})
 			_, _ = w.Write([]byte(s))
+			return
+		}
+
+		if resp.Resp == nil {
+			writeNoCachedResponse(w, key)
 			return
 		}
 
@@ -234,11 +246,20 @@ func getRelevantKeys(o *orchestrator.Orchestrator, key string, w http.ResponseWr
 	return relevantKeys, nil
 }
 
+func writeNoCachedResponse(w http.ResponseWriter, key string) {
+	w.WriteHeader(http.StatusNotFound)
+	s, _ := stringify.InterfaceToString(&marshallable.Error{
+		Message: fmt.Sprintf("no cached response for key: %s", key),
+	})
+	_, _ = w.Write([]byte(s))
+}
+
 func printCacheEntries(keys []string, cache cache.ReadOnlyCache, w http.ResponseWriter, isVerbose bool) {
 	resp := marshallableCache{}
 	for _, key := range keys {
 		resource, err := cache.FetchReadOnly(key)
-		if err == nil {
+		// A key past its TTL is returned as a zero Resource; skip it.
+		if err == nil && (resource.Requests != nil || resource.Resp != nil) {
 			resp.Cache = append(resp.Cache, resourceToPayload(key, resource, isVerbose)...)
 		}
 	}
@@ -280,9 +301,11 @@ func hasWildcardSuffix(key string) bool {
 func resourceToPayload(key string, resource cache.Resource, isVerbose bool) []marshallableResource {
 	var marshallableResources []marshallableResource
 	var requests []types.Resource
-	resource.Requests.ForEach(func(request transport.Request) {
-		requests = append(requests, request.GetRaw().V3)
-	})
+	if resource.Requests != nil {
+		resource.Requests.ForEach(func(request transport.Request) {
+			requests = append(requests, request.GetRaw().V3)
+		})
+	}
 	marshallableResource := marshallableResource{
 		Key:            key,
 		Resp:           marshalDiscoveryResponse(resource.Resp),
